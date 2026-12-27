@@ -1,0 +1,569 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Calendar as CalendarIcon,
+} from 'lucide-react';
+import {
+  CHILD_COLOR_THEMES,
+  DashboardData,
+  EVENT_CATEGORY_META,
+  RoutineTemplate,
+  TIMETABLE_CATEGORY_META,
+} from '../types/dashboard';
+import {
+  DAY_LABELS,
+  addDays,
+  formatKoreanDate,
+  formatKoreanFullDate,
+  getDayOfWeek,
+  getMonthGrid,
+  getWeekDateKeys,
+  isDateInRange,
+  parseDateKey,
+  timeToMinutes,
+  toDateKey,
+} from '../utils/date';
+import { getDailyItemsForChild } from '../utils/points';
+
+type ScheduleMode = 'daily' | 'weekly' | 'monthly';
+
+interface ScheduleViewProps {
+  data: DashboardData;
+  todayKey: string;
+  selectedChildId: string | 'both';
+  onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
+  onToggleTask: (taskId: string) => void;
+}
+
+export const ScheduleView: React.FC<ScheduleViewProps> = ({
+  data,
+  todayKey,
+  selectedChildId,
+  onToggleRoutine,
+  onToggleTask,
+}) => {
+  const [mode, setMode] = useState<ScheduleMode>('weekly');
+  const [cursorDate, setCursorDate] = useState<string>(todayKey);
+
+  const activeChildIds = useMemo(() => {
+    if (selectedChildId === 'both') return data.children.map((c) => c.id);
+    return [selectedChildId];
+  }, [selectedChildId, data.children]);
+
+  const childMap = useMemo(() => {
+    const m = new Map(data.children.map((c) => [c.id, c]));
+    return m;
+  }, [data.children]);
+
+  const moveCursor = (dir: -1 | 1) => {
+    if (mode === 'daily') {
+      setCursorDate((d) => addDays(d, dir));
+    } else if (mode === 'weekly') {
+      setCursorDate((d) => addDays(d, dir * 7));
+    } else {
+      const cur = parseDateKey(cursorDate);
+      const next = new Date(cur.getFullYear(), cur.getMonth() + dir, 1);
+      setCursorDate(toDateKey(next));
+    }
+  };
+
+  const getEventsForDate = (dateKey: string) =>
+    data.events.filter(
+      (ev) =>
+        isDateInRange(dateKey, ev.date, ev.endDate) &&
+        (ev.scope === 'family' || activeChildIds.includes(ev.scope))
+    );
+
+  const getSlotsForDate = (dateKey: string) => {
+    const dow = getDayOfWeek(dateKey);
+    return data.timetable
+      .filter(
+        (s) =>
+          s.dayOfWeek === dow &&
+          (s.childId === 'all' || activeChildIds.includes(s.childId))
+      )
+      .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+  };
+
+  const parsedCursor = parseDateKey(cursorDate);
+  const weekDates = useMemo(() => getWeekDateKeys(cursorDate), [cursorDate]);
+  const monthGrid = useMemo(
+    () => getMonthGrid(parsedCursor.getFullYear(), parsedCursor.getMonth()),
+    [parsedCursor]
+  );
+
+  const headerLabel = useMemo(() => {
+    if (mode === 'daily') return formatKoreanFullDate(cursorDate);
+    if (mode === 'weekly') {
+      return `${formatKoreanDate(weekDates[0])} – ${formatKoreanDate(weekDates[6])}`;
+    }
+    return `${parsedCursor.getFullYear()}년 ${parsedCursor.getMonth() + 1}월`;
+  }, [mode, cursorDate, weekDates, parsedCursor]);
+
+  return (
+    <div className="space-y-4">
+      {/* Toolbar: Mode Switch + Date Nav */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex bg-slate-100 p-1 rounded-xl self-start">
+          {(
+            [
+              { id: 'daily', label: '일간' },
+              { id: 'weekly', label: '주간' },
+              { id: 'monthly', label: '월간' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMode(tab.id)}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                mode === tab.id
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between sm:justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => moveCursor(-1)}
+            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
+            aria-label="이전"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="text-sm font-bold text-slate-800 min-w-[165px] text-center">
+            {headerLabel}
+          </div>
+          <button
+            type="button"
+            onClick={() => moveCursor(1)}
+            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
+            aria-label="다음"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCursorDate(todayKey)}
+            className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+          >
+            오늘
+          </button>
+        </div>
+      </div>
+
+      {/* DAILY VIEW */}
+      {mode === 'daily' && (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-4">
+            <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-slate-400" />
+              시간표 & 일정
+            </h3>
+
+            {/* Events */}
+            {getEventsForDate(cursorDate).length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-slate-400">특별 일정</div>
+                {getEventsForDate(cursorDate).map((ev) => {
+                  const meta = EVENT_CATEGORY_META[ev.category];
+                  const owner =
+                    ev.scope === 'family' ? '가족' : childMap.get(ev.scope)?.name || '';
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`p-2.5 rounded-xl border text-sm ${meta.chip}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold">{ev.title}</span>
+                        <span className="text-[11px] font-semibold opacity-80">
+                          {owner}
+                        </span>
+                      </div>
+                      {(ev.startTime || ev.memo) && (
+                        <div className="text-xs opacity-80 mt-0.5">
+                          {ev.startTime && `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''} `}
+                          {ev.memo}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Timetable */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-slate-400">고정 시간표</div>
+              {getSlotsForDate(cursorDate).length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">
+                  이 날의 시간표가 없습니다.
+                </p>
+              ) : (
+                getSlotsForDate(cursorDate).map((slot) => {
+                  const meta = TIMETABLE_CATEGORY_META[slot.category];
+                  const owner =
+                    slot.childId === 'all' ? '공통' : childMap.get(slot.childId)?.name;
+                  return (
+                    <div
+                      key={slot.id}
+                      className="flex items-stretch gap-3 p-2.5 rounded-xl border border-slate-200 bg-white"
+                    >
+                      <div className={`w-1 rounded-full shrink-0 ${meta.bar}`} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-slate-800 truncate">
+                            {slot.title}
+                          </span>
+                          <span className="text-[11px] text-slate-500 shrink-0">
+                            {owner}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {slot.startTime} – {slot.endTime}
+                          {slot.location ? ` · ${slot.location}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-4">
+            <h3 className="text-sm font-bold text-slate-700">
+              {formatKoreanDate(cursorDate)} 할 일
+            </h3>
+            {activeChildIds.map((cid) => {
+              const child = childMap.get(cid);
+              if (!child) return null;
+              const theme = CHILD_COLOR_THEMES[child.color];
+              const daily = getDailyItemsForChild(data, cid, cursorDate);
+              return (
+                <div key={cid} className="space-y-2">
+                  {activeChildIds.length > 1 && (
+                    <div className="text-xs font-bold text-slate-600 flex items-center gap-1">
+                      <span>{child.emoji}</span> {child.name} ({daily.completedCount}/
+                      {daily.totalCount})
+                    </div>
+                  )}
+                  {daily.totalCount === 0 ? (
+                    <p className="text-xs text-slate-400">할 일이 없습니다.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {daily.routines.map(({ template, completed }) => (
+                        <button
+                          key={template.id}
+                          type="button"
+                          onClick={() => onToggleRoutine(cid, cursorDate, template)}
+                          className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50"
+                        >
+                          <span
+                            className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
+                              completed
+                                ? `${theme.bg} border-transparent text-white`
+                                : 'border-slate-300'
+                            }`}
+                          >
+                            {completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </span>
+                          <span
+                            className={`text-sm flex-1 ${
+                              completed ? 'line-through text-slate-400' : 'text-slate-800'
+                            }`}
+                          >
+                            {template.title}
+                          </span>
+                          <span className="text-xs text-slate-400">+{template.points}P</span>
+                        </button>
+                      ))}
+                      {daily.tasks.map((task) => (
+                        <button
+                          key={task.id}
+                          type="button"
+                          onClick={() => onToggleTask(task.id)}
+                          className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50"
+                        >
+                          <span
+                            className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
+                              task.completed
+                                ? `${theme.bg} border-transparent text-white`
+                                : 'border-slate-300'
+                            }`}
+                          >
+                            {task.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </span>
+                          <span
+                            className={`text-sm flex-1 ${
+                              task.completed
+                                ? 'line-through text-slate-400'
+                                : 'text-slate-800'
+                            }`}
+                          >
+                            {task.title}
+                          </span>
+                          <span className="text-xs text-indigo-500">+{task.points}P</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* WEEKLY VIEW */}
+      {mode === 'weekly' && (
+        <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5">
+          {weekDates.map((dk) => {
+            const isToday = dk === todayKey;
+            const d = parseDateKey(dk);
+            const dow = d.getDay();
+            const slots = getSlotsForDate(dk);
+            const events = getEventsForDate(dk);
+
+            const taskSummary = activeChildIds.reduce(
+              (acc, cid) => {
+                const daily = getDailyItemsForChild(data, cid, dk);
+                return {
+                  done: acc.done + daily.completedCount,
+                  total: acc.total + daily.totalCount,
+                };
+              },
+              { done: 0, total: 0 }
+            );
+
+            return (
+              <div
+                key={dk}
+                className={`rounded-2xl border p-3 flex flex-col gap-2 bg-white shadow-card ${
+                  isToday ? 'border-indigo-400 ring-1 ring-indigo-300' : 'border-slate-200'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCursorDate(dk);
+                    setMode('daily');
+                  }}
+                  className="flex items-center justify-between pb-2 border-b border-slate-100 text-left"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`text-xs font-bold ${
+                        dow === 0
+                          ? 'text-rose-500'
+                          : dow === 6
+                            ? 'text-sky-600'
+                            : 'text-slate-600'
+                      }`}
+                    >
+                      {DAY_LABELS[dow]}
+                    </span>
+                    <span
+                      className={`text-sm font-bold px-1.5 py-0.5 rounded-md ${
+                        isToday ? 'bg-indigo-600 text-white' : 'text-slate-800'
+                      }`}
+                    >
+                      {d.getMonth() + 1}/{d.getDate()}
+                    </span>
+                  </div>
+                  {taskSummary.total > 0 && (
+                    <span className="text-[11px] font-semibold text-slate-400">
+                      {taskSummary.done}/{taskSummary.total}
+                    </span>
+                  )}
+                </button>
+
+                {/* Special Events */}
+                {events.map((ev) => {
+                  const meta = EVENT_CATEGORY_META[ev.category];
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`px-2 py-1 rounded-lg border text-[11px] font-semibold leading-tight ${meta.chip}`}
+                    >
+                      {ev.title}
+                    </div>
+                  );
+                })}
+
+                {/* Fixed Timetable */}
+                <div className="space-y-1.5 flex-1">
+                  {slots.map((slot) => {
+                    const meta = TIMETABLE_CATEGORY_META[slot.category];
+                    const childLabel =
+                      selectedChildId === 'both' && slot.childId !== 'all'
+                        ? childMap.get(slot.childId)?.name
+                        : null;
+                    return (
+                      <div
+                        key={slot.id}
+                        className={`p-1.5 rounded-lg border text-[11px] leading-snug ${meta.card}`}
+                      >
+                        <div className="font-bold truncate">{slot.title}</div>
+                        <div className="opacity-75 text-[10px] flex items-center justify-between">
+                          <span>{slot.startTime}</span>
+                          {childLabel && <span>{childLabel}</span>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {slots.length === 0 && events.length === 0 && (
+                    <div className="text-[11px] text-slate-300 py-2 text-center">일정 없음</div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* MONTHLY VIEW */}
+      {mode === 'monthly' && (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="md:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-card p-3">
+            <div className="grid grid-cols-7 mb-1.5">
+              {DAY_LABELS.map((label, idx) => (
+                <div
+                  key={label}
+                  className={`text-center text-xs font-bold py-1 ${
+                    idx === 0
+                      ? 'text-rose-500'
+                      : idx === 6
+                        ? 'text-sky-600'
+                        : 'text-slate-500'
+                  }`}
+                >
+                  {label}
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1">
+              {monthGrid.map(({ dateKey, inCurrentMonth }) => {
+                const isToday = dateKey === todayKey;
+                const isSelected = dateKey === cursorDate;
+                const dayNum = parseDateKey(dateKey).getDate();
+                const events = getEventsForDate(dateKey);
+                const specialTasksCount = data.tasks.filter(
+                  (t) => t.date === dateKey && activeChildIds.includes(t.childId)
+                ).length;
+
+                return (
+                  <button
+                    key={dateKey}
+                    type="button"
+                    onClick={() => setCursorDate(dateKey)}
+                    className={`min-h-[62px] sm:min-h-[76px] p-1.5 rounded-xl border text-left flex flex-col transition-colors ${
+                      isSelected
+                        ? 'border-indigo-500 bg-indigo-50/40'
+                        : 'border-slate-100 hover:bg-slate-50'
+                    } ${!inCurrentMonth ? 'opacity-40' : ''}`}
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <span
+                        className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${
+                          isToday
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-700'
+                        }`}
+                      >
+                        {dayNum}
+                      </span>
+                      {specialTasksCount > 0 && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                      )}
+                    </div>
+                    <div className="mt-1 space-y-0.5 w-full overflow-hidden">
+                      {events.slice(0, 2).map((ev) => {
+                        const meta = EVENT_CATEGORY_META[ev.category];
+                        return (
+                          <div
+                            key={ev.id}
+                            className={`text-[10px] font-medium px-1 py-0.5 rounded truncate border ${meta.chip}`}
+                          >
+                            {ev.title}
+                          </div>
+                        );
+                      })}
+                      {events.length > 2 && (
+                        <div className="text-[10px] text-slate-400 pl-0.5">
+                          +{events.length - 2}개
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Selected Date Side Panel */}
+          <div className="md:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                <CalendarIcon className="w-4 h-4 text-indigo-500" />
+                {formatKoreanDate(cursorDate)}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMode('daily')}
+                className="text-xs font-semibold text-indigo-600 hover:underline"
+              >
+                일간 상세 →
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-slate-400">일정</div>
+              {getEventsForDate(cursorDate).length === 0 ? (
+                <p className="text-xs text-slate-400">등록된 일정이 없습니다.</p>
+              ) : (
+                getEventsForDate(cursorDate).map((ev) => {
+                  const meta = EVENT_CATEGORY_META[ev.category];
+                  return (
+                    <div key={ev.id} className={`p-2.5 rounded-xl border text-xs ${meta.chip}`}>
+                      <div className="font-bold">{ev.title}</div>
+                      {ev.memo && <div className="mt-0.5 opacity-80">{ev.memo}</div>}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="space-y-1.5 pt-2 border-t border-slate-100">
+              <div className="text-xs font-semibold text-slate-400">이 날의 시간표</div>
+              {getSlotsForDate(cursorDate).length === 0 ? (
+                <p className="text-xs text-slate-400">시간표 없음</p>
+              ) : (
+                getSlotsForDate(cursorDate).map((slot) => (
+                  <div
+                    key={slot.id}
+                    className="flex items-center justify-between text-xs py-1 text-slate-700"
+                  >
+                    <span className="font-medium truncate">{slot.title}</span>
+                    <span className="text-slate-400 shrink-0">
+                      {slot.startTime}–{slot.endTime}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

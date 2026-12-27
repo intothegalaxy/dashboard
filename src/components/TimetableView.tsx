@@ -1,0 +1,268 @@
+import React, { useMemo, useState } from 'react';
+import { Clock, MapPin } from 'lucide-react';
+import {
+  DashboardData,
+  TIMETABLE_CATEGORY_META,
+} from '../types/dashboard';
+import {
+  DAY_LABELS,
+  WEEK_ORDER_MON_FIRST,
+  getDayOfWeek,
+  timeToMinutes,
+} from '../utils/date';
+
+interface TimetableViewProps {
+  data: DashboardData;
+  todayKey: string;
+  selectedChildId: string | 'both';
+}
+
+export const TimetableView: React.FC<TimetableViewProps> = ({
+  data,
+  todayKey,
+  selectedChildId,
+}) => {
+  const todayDow = getDayOfWeek(todayKey);
+  const [showWeekend, setShowWeekend] = useState(true);
+  const [mobileDay, setMobileDay] = useState<number>(todayDow);
+
+  const visibleDays = showWeekend
+    ? [...WEEK_ORDER_MON_FIRST]
+    : [1, 2, 3, 4, 5];
+
+  const activeChildIds = useMemo(
+    () =>
+      selectedChildId === 'both'
+        ? data.children.map((c) => c.id)
+        : [selectedChildId],
+    [selectedChildId, data.children]
+  );
+
+  const childMap = useMemo(
+    () => new Map(data.children.map((c) => [c.id, c])),
+    [data.children]
+  );
+
+  const slotsByDay = useMemo(() => {
+    const map = new Map<number, typeof data.timetable>();
+    for (let d = 0; d < 7; d++) map.set(d, []);
+
+    for (const slot of data.timetable) {
+      if (slot.childId !== 'all' && !activeChildIds.includes(slot.childId)) continue;
+      map.get(slot.dayOfWeek)?.push(slot);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+    }
+    return map;
+  }, [data.timetable, activeChildIds]);
+
+  return (
+    <div className="space-y-4">
+      {/* Header Controls */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-slate-500" />
+          <h2 className="text-sm font-bold text-slate-800">요일별 고정 시간표</h2>
+          <span className="text-xs text-slate-400">
+            학교 · 학원 · 반복 루틴
+          </span>
+        </div>
+
+        <div className="hidden md:inline-flex bg-slate-100 p-1 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setShowWeekend(false)}
+            className={`px-3 py-1 rounded-lg text-xs font-bold ${
+              !showWeekend ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+            }`}
+          >
+            평일 (월–금)
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowWeekend(true)}
+            className={`px-3 py-1 rounded-lg text-xs font-bold ${
+              showWeekend ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+            }`}
+          >
+            전체 (월–일)
+          </button>
+        </div>
+
+        {/* Category Legend */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {Object.entries(TIMETABLE_CATEGORY_META).map(([key, meta]) => (
+            <span
+              key={key}
+              className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${meta.badge}`}
+            >
+              {meta.label}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Tablet / Desktop Multi-Column Grid */}
+      <div
+        className={`hidden md:grid gap-2.5 ${
+          showWeekend ? 'grid-cols-7' : 'grid-cols-5'
+        }`}
+      >
+        {visibleDays.map((dow) => {
+          const isToday = dow === todayDow;
+          const slots = slotsByDay.get(dow) || [];
+          return (
+            <div
+              key={dow}
+              className={`bg-white rounded-2xl border p-3 shadow-card flex flex-col gap-2 min-h-[340px] ${
+                isToday ? 'border-indigo-400 ring-1 ring-indigo-300' : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <span
+                  className={`text-sm font-bold ${
+                    dow === 0
+                      ? 'text-rose-500'
+                      : dow === 6
+                        ? 'text-sky-600'
+                        : 'text-slate-800'
+                  }`}
+                >
+                  {DAY_LABELS[dow]}요일
+                </span>
+                {isToday && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-600 text-white">
+                    오늘
+                  </span>
+                )}
+              </div>
+
+              {slots.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center text-xs text-slate-300">
+                  일정 없음
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {slots.map((slot) => {
+                    const meta = TIMETABLE_CATEGORY_META[slot.category];
+                    const owner =
+                      slot.childId === 'all'
+                        ? '공통'
+                        : childMap.get(slot.childId)?.name;
+                    return (
+                      <div
+                        key={slot.id}
+                        className={`p-2 rounded-xl border ${meta.card}`}
+                      >
+                        <div className="text-[11px] font-semibold opacity-75">
+                          {slot.startTime}–{slot.endTime}
+                        </div>
+                        <div className="text-xs font-bold mt-0.5 leading-snug">
+                          {slot.title}
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] opacity-80 mt-1 gap-1">
+                          {slot.location ? (
+                            <span className="truncate">{slot.location}</span>
+                          ) : (
+                            <span />
+                          )}
+                          {selectedChildId === 'both' && owner && (
+                            <span className="font-semibold shrink-0">{owner}</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Mobile (iPhone XS) Day Selector + Chronological Cards */}
+      <div className="md:hidden space-y-3">
+        <div className="grid grid-cols-7 gap-1 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-card">
+          {WEEK_ORDER_MON_FIRST.map((dow) => {
+            const active = mobileDay === dow;
+            const isToday = dow === todayDow;
+            return (
+              <button
+                key={dow}
+                type="button"
+                onClick={() => setMobileDay(dow)}
+                className={`py-2 rounded-xl text-xs font-bold flex flex-col items-center gap-0.5 transition-colors ${
+                  active
+                    ? 'bg-slate-900 text-white'
+                    : isToday
+                      ? 'bg-indigo-50 text-indigo-700'
+                      : 'text-slate-600'
+                }`}
+              >
+                <span>{DAY_LABELS[dow]}</span>
+                {isToday && (
+                  <span
+                    className={`w-1 h-1 rounded-full ${
+                      active ? 'bg-white' : 'bg-indigo-500'
+                    }`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-2.5">
+          <h3 className="text-sm font-bold text-slate-800">
+            {DAY_LABELS[mobileDay]}요일 시간표
+          </h3>
+          {(slotsByDay.get(mobileDay) || []).length === 0 ? (
+            <p className="text-xs text-slate-400 py-8 text-center">
+              등록된 고정 시간표가 없습니다.
+            </p>
+          ) : (
+            (slotsByDay.get(mobileDay) || []).map((slot) => {
+              const meta = TIMETABLE_CATEGORY_META[slot.category];
+              const owner =
+                slot.childId === 'all' ? '공통' : childMap.get(slot.childId)?.name;
+              return (
+                <div
+                  key={slot.id}
+                  className="flex items-stretch gap-3 p-3 rounded-xl border border-slate-200"
+                >
+                  <div className={`w-1.5 rounded-full shrink-0 ${meta.bar}`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-slate-800 truncate">
+                        {slot.title}
+                      </span>
+                      <span
+                        className={`text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${meta.badge}`}
+                      >
+                        {meta.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
+                      <span>
+                        {slot.startTime} – {slot.endTime}
+                      </span>
+                      {slot.location && (
+                        <span className="inline-flex items-center gap-0.5">
+                          <MapPin className="w-3 h-3" /> {slot.location}
+                        </span>
+                      )}
+                      {selectedChildId === 'both' && owner && (
+                        <span className="font-semibold text-slate-600">{owner}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

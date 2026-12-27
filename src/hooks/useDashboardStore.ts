@@ -1,0 +1,540 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  CalendarEvent,
+  ChildProfile,
+  DashboardData,
+  DashboardSettings,
+  GistSyncConfig,
+  PointLog,
+  RewardItem,
+  RoutineTemplate,
+  SyncStatus,
+  TimetableSlot,
+  TodoTask,
+} from '../types/dashboard';
+import {
+  loadLocalData,
+  loadSyncConfig,
+  saveLocalData,
+  saveSyncConfig,
+  syncWithGist,
+  fetchFromGist,
+  pushToGist,
+  mergeDashboardData,
+} from '../services/gistSync';
+import { createId } from '../utils/date';
+import { getRoutineCompletionKey } from '../utils/points';
+import { createInitialSeedData } from '../data/seedData';
+
+export function useDashboardStore() {
+  const [data, setData] = useState<DashboardData>(() => loadLocalData());
+  const [syncConfig, setSyncConfig] = useState<GistSyncConfig>(() => loadSyncConfig());
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
+    loadSyncConfig().enabled ? 'syncing' : 'local'
+  );
+  const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const configRef = useRef(syncConfig);
+  configRef.current = syncConfig;
+  const isSyncingRef = useRef(false);
+  const pushTimerRef = useRef<number | null>(null);
+  const pendingPushRef = useRef(false);
+
+  const runSync = useCallback(async (pushLocalChanges: boolean) => {
+    const cfg = configRef.current;
+    if (!cfg.enabled || !cfg.token || !cfg.gistId) {
+      setSyncStatus('local');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+    if (isSyncingRef.current) {
+      if (pushLocalChanges) pendingPushRef.current = true;
+      return;
+    }
+
+    isSyncingRef.current = true;
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    try {
+      const merged = await syncWithGist(cfg, dataRef.current, pushLocalChanges);
+      dataRef.current = merged;
+      setData(merged);
+      saveLocalData(merged);
+      setSyncStatus('synced');
+      setLastSyncAt(new Date());
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(err instanceof Error ? err.message : '동기화 오류');
+    } finally {
+      isSyncingRef.current = false;
+      if (pendingPushRef.current) {
+        pendingPushRef.current = false;
+        void runSync(true);
+      }
+    }
+  }, []);
+
+  const schedulePush = useCallback(() => {
+    if (!configRef.current.enabled) return;
+    if (pushTimerRef.current !== null) {
+      window.clearTimeout(pushTimerRef.current);
+    }
+    pushTimerRef.current = window.setTimeout(() => {
+      pushTimerRef.current = null;
+      void runSync(true);
+    }, 800);
+  }, [runSync]);
+
+  const mutate = useCallback(
+    (updater: (prev: DashboardData, nowIso: string) => DashboardData) => {
+      const nowIso = new Date().toISOString();
+      setData((prev) => {
+        const next = updater(prev, nowIso);
+        const stamped: DashboardData = { ...next, updatedAt: nowIso };
+        dataRef.current = stamped;
+        saveLocalData(stamped);
+        return stamped;
+      });
+      schedulePush();
+    },
+    [schedulePush]
+  );
+
+  // Initial sync + periodic polling + visibility wakeup (great for SM-T380 & iPhone XS)
+  useEffect(() => {
+    if (!syncConfig.enabled) {
+      setSyncStatus('local');
+      return;
+    }
+
+    void runSync(false);
+
+    const intervalMs = Math.max(15, data.settings.syncIntervalSec || 30) * 1000;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void runSync(false);
+      }
+    }, intervalMs);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void runSync(false);
+      }
+    };
+    const handleOnline = () => {
+      void runSync(true);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [syncConfig.enabled, syncConfig.gistId, syncConfig.token, data.settings.syncIntervalSec, runSync]);
+
+  // Actions
+  const toggleRoutine = useCallback(
+    (childId: string, dateKey: string, routine: RoutineTemplate) => {
+      mutate((prev, nowIso) => {
+        const key = getRoutineCompletionKey(dateKey, childId, routine.id);
+        const existing = prev.routineCompletions[key];
+        const nextCompleted = !existing?.completed;
+        return {
+          ...prev,
+          routineCompletions: {
+            ...prev.routineCompletions,
+            [key]: {
+              key,
+              date: dateKey,
+              childId,
+              routineId: routine.id,
+              completed: nextCompleted,
+              pointsAwarded: nextCompleted ? routine.points : 0,
+              completedAt: nextCompleted ? nowIso : undefined,
+              updatedAt: nowIso,
+            },
+          },
+        };
+      });
+    },
+    [mutate]
+  );
+
+  const toggleTask = useCallback(
+    (taskId: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                completed: !t.completed,
+                completedAt: !t.completed ? nowIso : undefined,
+                updatedAt: nowIso,
+              }
+            : t
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const addTask = useCallback(
+    (input: Omit<TodoTask, 'id' | 'completed' | 'completedAt' | 'updatedAt'>) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        tasks: [
+          ...prev.tasks,
+          { ...input, id: createId('tk'), completed: false, updatedAt: nowIso },
+        ],
+      }));
+    },
+    [mutate]
+  );
+
+  const updateTask = useCallback(
+    (task: TodoTask) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) => (t.id === task.id ? { ...task, updatedAt: nowIso } : t)),
+      }));
+    },
+    [mutate]
+  );
+
+  const deleteTask = useCallback(
+    (taskId: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+        deletedIds: { ...prev.deletedIds, [taskId]: nowIso },
+      }));
+    },
+    [mutate]
+  );
+
+  const addRoutine = useCallback(
+    (input: Omit<RoutineTemplate, 'id' | 'updatedAt'>) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        routines: [...prev.routines, { ...input, id: createId('rt'), updatedAt: nowIso }],
+      }));
+    },
+    [mutate]
+  );
+
+  const updateRoutine = useCallback(
+    (routine: RoutineTemplate) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        routines: prev.routines.map((r) =>
+          r.id === routine.id ? { ...routine, updatedAt: nowIso } : r
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const deleteRoutine = useCallback(
+    (routineId: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        routines: prev.routines.filter((r) => r.id !== routineId),
+        deletedIds: { ...prev.deletedIds, [routineId]: nowIso },
+      }));
+    },
+    [mutate]
+  );
+
+  const addTimetableSlot = useCallback(
+    (input: Omit<TimetableSlot, 'id' | 'updatedAt'>) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        timetable: [...prev.timetable, { ...input, id: createId('tt'), updatedAt: nowIso }],
+      }));
+    },
+    [mutate]
+  );
+
+  const updateTimetableSlot = useCallback(
+    (slot: TimetableSlot) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        timetable: prev.timetable.map((s) =>
+          s.id === slot.id ? { ...slot, updatedAt: nowIso } : s
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const deleteTimetableSlot = useCallback(
+    (slotId: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        timetable: prev.timetable.filter((s) => s.id !== slotId),
+        deletedIds: { ...prev.deletedIds, [slotId]: nowIso },
+      }));
+    },
+    [mutate]
+  );
+
+  const addEvent = useCallback(
+    (input: Omit<CalendarEvent, 'id' | 'updatedAt'>) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        events: [...prev.events, { ...input, id: createId('ev'), updatedAt: nowIso }],
+      }));
+    },
+    [mutate]
+  );
+
+  const updateEvent = useCallback(
+    (event: CalendarEvent) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        events: prev.events.map((e) =>
+          e.id === event.id ? { ...event, updatedAt: nowIso } : e
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const deleteEvent = useCallback(
+    (eventId: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        events: prev.events.filter((e) => e.id !== eventId),
+        deletedIds: { ...prev.deletedIds, [eventId]: nowIso },
+      }));
+    },
+    [mutate]
+  );
+
+  const addReward = useCallback(
+    (input: Omit<RewardItem, 'id' | 'updatedAt'>) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        rewards: [...prev.rewards, { ...input, id: createId('rw'), updatedAt: nowIso }],
+      }));
+    },
+    [mutate]
+  );
+
+  const updateReward = useCallback(
+    (reward: RewardItem) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        rewards: prev.rewards.map((r) =>
+          r.id === reward.id ? { ...reward, updatedAt: nowIso } : r
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const deleteReward = useCallback(
+    (rewardId: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        rewards: prev.rewards.filter((r) => r.id !== rewardId),
+        deletedIds: { ...prev.deletedIds, [rewardId]: nowIso },
+      }));
+    },
+    [mutate]
+  );
+
+  const requestReward = useCallback(
+    (childId: string, reward: RewardItem) => {
+      mutate((prev, nowIso) => {
+        const log: PointLog = {
+          id: createId('pl'),
+          childId,
+          delta: -Math.abs(reward.cost),
+          reason: `보상 신청: ${reward.emoji} ${reward.title}`,
+          type: 'redeem',
+          status: 'pending',
+          rewardId: reward.id,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        return {
+          ...prev,
+          pointLogs: [log, ...prev.pointLogs],
+        };
+      });
+    },
+    [mutate]
+  );
+
+  const resolveRewardRequest = useCallback(
+    (logId: string, approved: boolean) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        pointLogs: prev.pointLogs.map((l) =>
+          l.id === logId
+            ? { ...l, status: approved ? 'approved' : 'rejected', updatedAt: nowIso }
+            : l
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const addManualPointLog = useCallback(
+    (childId: string, delta: number, reason: string) => {
+      mutate((prev, nowIso) => {
+        const log: PointLog = {
+          id: createId('pl'),
+          childId,
+          delta,
+          reason,
+          type: delta >= 0 ? 'bonus' : 'deduct',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        return {
+          ...prev,
+          pointLogs: [log, ...prev.pointLogs],
+        };
+      });
+    },
+    [mutate]
+  );
+
+  const updateChildProfile = useCallback(
+    (child: ChildProfile) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        settings: { ...prev.settings, updatedAt: nowIso },
+        children: prev.children.map((c) => (c.id === child.id ? child : c)),
+      }));
+    },
+    [mutate]
+  );
+
+  const updateSettings = useCallback(
+    (partial: Partial<DashboardSettings>) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        settings: { ...prev.settings, ...partial, updatedAt: nowIso },
+      }));
+    },
+    [mutate]
+  );
+
+  const resetToSampleData = useCallback(() => {
+    const fresh = createInitialSeedData();
+    dataRef.current = fresh;
+    setData(fresh);
+    saveLocalData(fresh);
+    if (configRef.current.enabled) {
+      void pushToGist(configRef.current, fresh).catch(() => {});
+    }
+  }, []);
+
+  const replaceAllData = useCallback((nextData: DashboardData) => {
+    const stamped = { ...nextData, updatedAt: new Date().toISOString() };
+    dataRef.current = stamped;
+    setData(stamped);
+    saveLocalData(stamped);
+    if (configRef.current.enabled) {
+      void pushToGist(configRef.current, stamped).catch(() => {});
+    }
+  }, []);
+
+  const applySyncConfig = useCallback(
+    async (
+      nextConfig: GistSyncConfig,
+      strategy: 'pull-remote' | 'push-local' | 'merge' = 'merge'
+    ) => {
+      configRef.current = nextConfig;
+      setSyncConfig(nextConfig);
+      saveSyncConfig(nextConfig);
+
+      if (!nextConfig.enabled) {
+        setSyncStatus('local');
+        setSyncError(null);
+        return;
+      }
+
+      setSyncStatus('syncing');
+      setSyncError(null);
+      try {
+        if (strategy === 'push-local') {
+          await pushToGist(nextConfig, dataRef.current);
+        } else if (strategy === 'pull-remote') {
+          const { data: remote } = await fetchFromGist(nextConfig);
+          if (remote) {
+            dataRef.current = remote;
+            setData(remote);
+            saveLocalData(remote);
+          } else {
+            await pushToGist(nextConfig, dataRef.current);
+          }
+        } else {
+          const { data: remote } = await fetchFromGist(nextConfig);
+          const merged = remote
+            ? mergeDashboardData(dataRef.current, remote)
+            : dataRef.current;
+          dataRef.current = merged;
+          setData(merged);
+          saveLocalData(merged);
+          await pushToGist(nextConfig, merged);
+        }
+        setSyncStatus('synced');
+        setLastSyncAt(new Date());
+      } catch (err) {
+        setSyncStatus('error');
+        setSyncError(err instanceof Error ? err.message : '동기화 연결 실패');
+        throw err;
+      }
+    },
+    []
+  );
+
+  return {
+    data,
+    syncConfig,
+    syncStatus,
+    lastSyncAt,
+    syncError,
+    manualSync: () => runSync(true),
+    applySyncConfig,
+    toggleRoutine,
+    toggleTask,
+    addTask,
+    updateTask,
+    deleteTask,
+    addRoutine,
+    updateRoutine,
+    deleteRoutine,
+    addTimetableSlot,
+    updateTimetableSlot,
+    deleteTimetableSlot,
+    addEvent,
+    updateEvent,
+    deleteEvent,
+    addReward,
+    updateReward,
+    deleteReward,
+    requestReward,
+    resolveRewardRequest,
+    addManualPointLog,
+    updateChildProfile,
+    updateSettings,
+    resetToSampleData,
+    replaceAllData,
+  };
+}
