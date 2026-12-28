@@ -8,10 +8,10 @@ interface ChildAvatarProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<ChildAvatarProps['size']>, { img: string; text: string }> = {
-  xs: { img: 'w-4 h-4', text: 'text-xs' },
-  sm: { img: 'w-5 h-5', text: 'text-sm' },
-  md: { img: 'w-7 h-7', text: 'text-xl' },
-  lg: { img: 'w-11 h-11', text: 'text-2xl' },
+  xs: { img: 'w-5 h-5', text: 'text-xs' },
+  sm: { img: 'w-6 h-6', text: 'text-sm' },
+  md: { img: 'w-8 h-8', text: 'text-xl' },
+  lg: { img: 'w-12 h-12', text: 'text-2xl' },
 };
 
 export const ChildAvatar: React.FC<ChildAvatarProps> = ({
@@ -27,7 +27,7 @@ export const ChildAvatar: React.FC<ChildAvatarProps> = ({
       <img
         src={child.avatarUrl}
         alt={child.name}
-        className={`${sz.img} rounded-full object-contain bg-white/90 shrink-0 ${className}`}
+        className={`${sz.img} rounded-lg object-contain shrink-0 ${className}`}
       />
     );
   }

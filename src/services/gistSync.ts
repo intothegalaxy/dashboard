@@ -70,17 +70,27 @@ export function normalizeDashboardData(raw: Partial<DashboardData>): DashboardDa
       Array.isArray(raw.children) && raw.children.length > 0
         ? raw.children.map((c) => {
             if (c.id === 'child_1') {
+              const nextAvatar =
+                !c.avatarUrl || c.avatarUrl === './tony.png'
+                  ? './tony.png?v=2'
+                  : c.avatarUrl;
               return {
                 ...c,
                 name: c.name === '첫째' ? '후니' : c.name,
-                avatarUrl: c.avatarUrl || './tony.png',
+                avatarUrl: nextAvatar,
               };
             }
             if (c.id === 'child_2') {
+              const nextAvatar =
+                !c.avatarUrl ||
+                c.avatarUrl === './christine.png' ||
+                c.avatarUrl === './chris.png'
+                  ? './chris.png?v=2'
+                  : c.avatarUrl;
               return {
                 ...c,
                 name: c.name === '둘째' ? '효니' : c.name,
-                avatarUrl: c.avatarUrl || './christine.png',
+                avatarUrl: nextAvatar,
               };
             }
             return c;
