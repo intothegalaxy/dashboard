@@ -70,7 +70,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           </span>
         </div>
 
-        <div className="hidden md:inline-flex bg-slate-100 p-1 rounded-xl">
+        <div className="hidden md:inline-flex bg-slate-100 p-1 rounded-xl no-print">
           <button
             type="button"
             onClick={() => setShowWeekend(false)}
@@ -104,9 +104,9 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         </div>
       </div>
 
-      {/* Tablet / Desktop Multi-Column Grid */}
+      {/* Tablet / Desktop Multi-Column Grid (always shown when printing) */}
       <div
-        className={`hidden md:grid gap-2.5 ${
+        className={`hidden md:grid print-timetable-grid gap-2.5 ${
           showWeekend ? 'grid-cols-7' : 'grid-cols-5'
         }`}
       >
@@ -188,7 +188,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       </div>
 
       {/* Mobile (iPhone XS) Day Selector + Chronological Cards */}
-      <div className="md:hidden space-y-3">
+      <div className="md:hidden no-print space-y-3">
         <div className="grid grid-cols-7 gap-1 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-card">
           {WEEK_ORDER_MON_FIRST.map((dow) => {
             const active = mobileDay === dow;

@@ -13,6 +13,7 @@ import {
   ListTodo,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   Settings,
   Smartphone,
@@ -56,6 +57,7 @@ import {
   convertFileToStaticSticker,
   estimateStickerBytes,
 } from '../utils/stickerConverter';
+import { TimetableView } from './TimetableView';
 
 type AdminTab = 'tasks' | 'timetable' | 'events' | 'rewards' | 'stickers' | 'settings';
 
@@ -443,7 +445,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   return (
     <div className="min-h-screen bg-slate-50 pb-10">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 bg-slate-900 text-white safe-top shadow">
+      <header className="sticky top-0 z-30 bg-slate-900 text-white safe-top shadow no-print">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <button
@@ -497,7 +499,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
 
       {/* Notice toast */}
       {(notice || busyMsg) && (
-        <div className="max-w-5xl mx-auto px-4 pt-3">
+        <div className="max-w-5xl mx-auto px-4 pt-3 no-print">
           <div className="p-3 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center justify-between">
             <span>{busyMsg || notice}</span>
           </div>
@@ -936,7 +938,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
 
         {/* ================= TAB 2: TIMETABLE ================= */}
         {tab === 'timetable' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 no-print">
             <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-800">
@@ -1200,6 +1203,70 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     );
                   })}
               </div>
+            </section>
+            </div>
+
+            {/* Kid-facing Timetable Preview & Print Section */}
+            <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-4 print-clean-card">
+              {/* Print-only title header */}
+              <div className="hidden print-only pb-2 border-b border-slate-300">
+                <h2 className="text-xl font-extrabold text-slate-900">
+                  {data.settings.familyTitle} —{' '}
+                  {ttFilterChild === 'all'
+                    ? '전체 주간 시간표'
+                    : `${data.children.find((c) => c.id === ttFilterChild)?.name || ''} 주간 시간표`}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-sm font-bold text-slate-800">
+                    아이 화면 시간표 미리보기
+                  </h2>
+                  <div className="inline-flex bg-slate-100 p-0.5 rounded-xl">
+                    {data.children.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setTtFilterChild(c.id)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                          ttFilterChild === c.id
+                            ? 'bg-white text-slate-900 shadow-sm'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        {c.emoji} {c.name}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setTtFilterChild('all')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                        ttFilterChild === 'all'
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      둘 다 보기
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+                >
+                  <Printer className="w-4 h-4" />
+                  시간표 프린트
+                </button>
+              </div>
+
+              <TimetableView
+                data={data}
+                todayKey={todayKey}
+                selectedChildId={ttFilterChild === 'all' ? 'both' : ttFilterChild}
+              />
             </section>
           </div>
         )}
