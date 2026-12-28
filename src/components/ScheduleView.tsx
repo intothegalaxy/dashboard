@@ -121,6 +121,33 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
   };
 
+  const getTimedTasksForDate = (dateKey: string) =>
+    data.tasks
+      .filter(
+        (t) =>
+          t.date === dateKey &&
+          activeChildIds.includes(t.childId) &&
+          Boolean(t.timeHint?.trim())
+      )
+      .sort((a, b) => timeToMinutes(a.timeHint || '') - timeToMinutes(b.timeHint || ''));
+
+  const getMergedTimelineForDate = (dateKey: string) => {
+    const slots = getSlotsForDate(dateKey);
+    const timedTasks = getTimedTasksForDate(dateKey);
+    return [
+      ...slots.map((slot) => ({
+        kind: 'slot' as const,
+        sortMin: timeToMinutes(slot.startTime),
+        slot,
+      })),
+      ...timedTasks.map((task) => ({
+        kind: 'task' as const,
+        sortMin: timeToMinutes(task.timeHint || ''),
+        task,
+      })),
+    ].sort((a, b) => a.sortMin - b.sortMin);
+  };
+
   const parsedCursor = parseDateKey(cursorDate);
   const weekDates = useMemo(() => getWeekDateKeys(cursorDate), [cursorDate]);
   const monthGrid = useMemo(
@@ -236,15 +263,58 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </div>
             )}
 
-            {/* Timetable */}
+            {/* Timetable + Timed Tasks */}
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-slate-400">고정 시간표</div>
-              {getSlotsForDate(cursorDate).length === 0 ? (
+              <div className="text-xs font-semibold text-slate-400">시간표 · 시간 지정 할 일</div>
+              {getMergedTimelineForDate(cursorDate).length === 0 ? (
                 <p className="text-xs text-slate-400 py-4 text-center">
                   이 날의 시간표가 없습니다.
                 </p>
               ) : (
-                getSlotsForDate(cursorDate).map((slot) => {
+                getMergedTimelineForDate(cursorDate).map((entry) => {
+                  if (entry.kind === 'task') {
+                    const { task } = entry;
+                    const customColor = task.color
+                      ? ITEM_COLOR_THEMES[task.color]
+                      : undefined;
+                    const owner = childMap.get(task.childId)?.name;
+                    return (
+                      <div
+                        key={`daily_task_${task.id}`}
+                        className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
+                          customColor
+                            ? `${customColor.card} ${task.completed ? 'opacity-60' : ''}`
+                            : 'border-indigo-200 bg-indigo-50/40'
+                        }`}
+                      >
+                        <div
+                          className={`w-1.5 self-stretch rounded-full shrink-0 ${
+                            customColor ? customColor.bar : 'bg-indigo-500'
+                          }`}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-sm font-semibold truncate ${
+                                task.completed
+                                  ? 'line-through text-slate-400'
+                                  : 'text-slate-800'
+                              }`}
+                            >
+                              {task.title}
+                            </span>
+                            <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 shrink-0">
+                              할 일{owner ? ` · ${owner}` : ''}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-500 mt-0.5">
+                            시작 {task.timeHint} · +{task.points}P
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+                  const { slot } = entry;
                   const meta = TIMETABLE_CATEGORY_META[slot.category];
                   const customColor = slot.color
                     ? ITEM_COLOR_THEMES[slot.color]
@@ -403,6 +473,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                   : 'text-slate-800'
                               }`}
                             >
+                              {task.timeHint && (
+                                <span className="text-xs font-bold text-indigo-600 mr-1.5">
+                                  {task.timeHint}
+                                </span>
+                              )}
                               {task.title}
                             </span>
                             <span className="text-xs text-indigo-600 shrink-0">
@@ -427,7 +502,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             const isToday = dk === todayKey;
             const d = parseDateKey(dk);
             const dow = d.getDay();
-            const slots = getSlotsForDate(dk);
+            const timeline = getMergedTimelineForDate(dk);
             const events = getEventsForDate(dk);
             const doneStickers = getCompletedStickersForDate(dk);
 
@@ -515,9 +590,42 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   );
                 })}
 
-                {/* Fixed Timetable */}
+                {/* Fixed Timetable + Timed Tasks */}
                 <div className="space-y-1.5 flex-1">
-                  {slots.map((slot) => {
+                  {timeline.map((entry) => {
+                    if (entry.kind === 'task') {
+                      const { task } = entry;
+                      const customColor = task.color
+                        ? ITEM_COLOR_THEMES[task.color]
+                        : undefined;
+                      const childLabel =
+                        selectedChildId === 'both'
+                          ? childMap.get(task.childId)?.name
+                          : null;
+                      return (
+                        <div
+                          key={`wk_task_${task.id}`}
+                          className={`p-1.5 rounded-lg border text-[11px] leading-snug ${
+                            customColor
+                              ? `${customColor.card} ${task.completed ? 'opacity-60' : ''}`
+                              : 'bg-indigo-50/60 border-indigo-200 text-indigo-950'
+                          }`}
+                        >
+                          <div
+                            className={`font-bold truncate ${
+                              task.completed ? 'line-through opacity-70' : ''
+                            }`}
+                          >
+                            {task.title}
+                          </div>
+                          <div className="opacity-75 text-[10px] flex items-center justify-between">
+                            <span>{task.timeHint} 할일</span>
+                            {childLabel && <span>{childLabel}</span>}
+                          </div>
+                        </div>
+                      );
+                    }
+                    const { slot } = entry;
                     const meta = TIMETABLE_CATEGORY_META[slot.category];
                     const customColor = slot.color
                       ? ITEM_COLOR_THEMES[slot.color]
@@ -541,7 +649,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       </div>
                     );
                   })}
-                  {slots.length === 0 && events.length === 0 && (
+                  {timeline.length === 0 && events.length === 0 && (
                     <div className="text-[11px] text-slate-300 py-2 text-center">일정 없음</div>
                   )}
                 </div>
@@ -578,6 +686,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 const isSelected = dateKey === cursorDate;
                 const dayNum = parseDateKey(dateKey).getDate();
                 const events = getEventsForDate(dateKey);
+                const timedTasks = getTimedTasksForDate(dateKey);
                 const doneStickers = getCompletedStickersForDate(dateKey);
                 const specialTasksCount = data.tasks.filter(
                   (t) => t.date === dateKey && activeChildIds.includes(t.childId)
@@ -638,13 +747,32 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                               customColor ? customColor.chip : meta.chip
                             }`}
                           >
+                            {ev.startTime ? `${ev.startTime} ` : ''}
                             {ev.title}
                           </div>
                         );
                       })}
-                      {events.length > 2 && (
+                      {events.length < 2 &&
+                        timedTasks.slice(0, 2 - events.length).map((task) => {
+                          const customColor = task.color
+                            ? ITEM_COLOR_THEMES[task.color]
+                            : undefined;
+                          return (
+                            <div
+                              key={task.id}
+                              className={`text-[10px] font-medium px-1 py-0.5 rounded border truncate ${
+                                customColor
+                                  ? customColor.chip
+                                  : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              }`}
+                            >
+                              {task.timeHint} {task.title}
+                            </div>
+                          );
+                        })}
+                      {events.length + timedTasks.length > 2 && (
                         <div className="text-[10px] text-slate-400 pl-0.5">
-                          +{events.length - 2}개
+                          +{events.length + timedTasks.length - 2}개
                         </div>
                       )}
                     </div>
@@ -757,10 +885,38 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
             <div className="space-y-1.5 pt-2 border-t border-slate-100">
               <div className="text-xs font-semibold text-slate-400">이 날의 시간표</div>
-              {getSlotsForDate(cursorDate).length === 0 ? (
+              {getMergedTimelineForDate(cursorDate).length === 0 ? (
                 <p className="text-xs text-slate-400">시간표 없음</p>
               ) : (
-                getSlotsForDate(cursorDate).map((slot) => {
+                getMergedTimelineForDate(cursorDate).map((entry) => {
+                  if (entry.kind === 'task') {
+                    const { task } = entry;
+                    const customColor = task.color
+                      ? ITEM_COLOR_THEMES[task.color]
+                      : undefined;
+                    return (
+                      <div
+                        key={`ms_task_${task.id}`}
+                        className={`flex items-center justify-between gap-2 text-xs px-2 py-1.5 rounded-lg border ${
+                          customColor
+                            ? customColor.card
+                            : 'border-indigo-200 bg-indigo-50/50 text-slate-800'
+                        }`}
+                      >
+                        <span
+                          className={`font-medium truncate ${
+                            task.completed ? 'line-through opacity-60' : ''
+                          }`}
+                        >
+                          {task.title}
+                        </span>
+                        <span className="text-indigo-600 font-semibold shrink-0">
+                          {task.timeHint} (할일)
+                        </span>
+                      </div>
+                    );
+                  }
+                  const { slot } = entry;
                   const customColor = slot.color
                     ? ITEM_COLOR_THEMES[slot.color]
                     : undefined;

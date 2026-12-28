@@ -98,6 +98,20 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     )
     .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
 
+  const todayTimedTasks = daily.tasks.filter((t) => Boolean(t.timeHint?.trim()));
+  const todayTimeline = [
+    ...todaySlots.map((slot) => ({
+      kind: 'slot' as const,
+      sortMin: timeToMinutes(slot.startTime),
+      slot,
+    })),
+    ...todayTimedTasks.map((task) => ({
+      kind: 'task' as const,
+      sortMin: timeToMinutes(task.timeHint || ''),
+      task,
+    })),
+  ].sort((a, b) => a.sortMin - b.sortMin);
+
   const nextWeekKey = addDays(todayKey, 7);
   const upcomingEvents = data.events
     .filter((ev) => {
@@ -378,13 +392,60 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
             <span className="text-xs text-slate-400">{formatKoreanDate(todayKey)}</span>
           </div>
 
-          {todaySlots.length === 0 ? (
+          {todayTimeline.length === 0 ? (
             <p className="text-xs text-slate-400 py-4 text-center">
-              오늘 등록된 고정 시간표가 없습니다.
+              오늘 등록된 시간표가 없습니다.
             </p>
           ) : (
             <div className="space-y-2">
-              {todaySlots.map((slot) => {
+              {todayTimeline.map((entry) => {
+                if (entry.kind === 'task') {
+                  const { task } = entry;
+                  const customColor = task.color
+                    ? ITEM_COLOR_THEMES[task.color]
+                    : undefined;
+                  return (
+                    <button
+                      key={`tt_task_${task.id}`}
+                      type="button"
+                      onClick={() => onToggleTask(task.id)}
+                      className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border transition-opacity ${
+                        task.completed
+                          ? `${customColor ? customColor.card : 'bg-slate-50 border-slate-100'} opacity-60`
+                          : customColor
+                            ? customColor.card
+                            : 'bg-indigo-50/40 border-indigo-200'
+                      }`}
+                    >
+                      <div
+                        className={`w-1.5 self-stretch rounded-full shrink-0 ${
+                          customColor ? customColor.bar : 'bg-indigo-500'
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-sm font-semibold truncate ${
+                              task.completed
+                                ? 'line-through text-slate-400'
+                                : 'text-slate-800'
+                            }`}
+                          >
+                            {task.title}
+                          </span>
+                          <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 shrink-0">
+                            {task.completed ? '완료' : '할 일'}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          시작 {task.timeHint} · +{task.points}P
+                        </div>
+                      </div>
+                    </button>
+                  );
+                }
+
+                const { slot } = entry;
                 const meta = TIMETABLE_CATEGORY_META[slot.category];
                 const customColor = slot.color
                   ? ITEM_COLOR_THEMES[slot.color]
@@ -610,6 +671,21 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
     )
     .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
 
+  const compactTimeline = [
+    ...todaySlots.map((slot) => ({
+      kind: 'slot' as const,
+      sortMin: timeToMinutes(slot.startTime),
+      slot,
+    })),
+    ...daily.tasks
+      .filter((t) => Boolean(t.timeHint?.trim()))
+      .map((task) => ({
+        kind: 'task' as const,
+        sortMin: timeToMinutes(task.timeHint || ''),
+        task,
+      })),
+  ].sort((a, b) => a.sortMin - b.sortMin);
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4 flex flex-col gap-3">
       {/* Child Header */}
@@ -757,10 +833,34 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
       {/* Today's Timetable Compact */}
       <div className="pt-2 border-t border-slate-100 space-y-1.5">
         <div className="text-xs font-bold text-slate-500">오늘 시간표</div>
-        {todaySlots.length === 0 ? (
+        {compactTimeline.length === 0 ? (
           <p className="text-xs text-slate-400">시간표 없음</p>
         ) : (
-          todaySlots.map((slot) => {
+          compactTimeline.map((entry) => {
+            if (entry.kind === 'task') {
+              const { task } = entry;
+              const customColor = task.color ? ITEM_COLOR_THEMES[task.color] : undefined;
+              return (
+                <div
+                  key={`ct_${task.id}`}
+                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${
+                    task.completed
+                      ? `${customColor ? customColor.card : 'bg-slate-50 border-slate-100'} opacity-55 line-through text-slate-500`
+                      : customColor
+                        ? customColor.card
+                        : 'bg-indigo-50/50 border-indigo-200 text-slate-800'
+                  }`}
+                >
+                  <span className="truncate flex-1">
+                    {task.timeHint} {task.title}
+                  </span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 shrink-0">
+                    할 일
+                  </span>
+                </div>
+              );
+            }
+            const { slot } = entry;
             const meta = TIMETABLE_CATEGORY_META[slot.category];
             const customColor = slot.color ? ITEM_COLOR_THEMES[slot.color] : undefined;
             const status = getSlotStatus(

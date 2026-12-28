@@ -82,8 +82,9 @@ export function isDateInRange(target: string, start: string, end?: string): bool
 }
 
 export function timeToMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number);
-  return (h || 0) * 60 + (m || 0);
+  const m = hhmm.match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return 24 * 60 + 1;
+  return Number(m[1]) * 60 + Number(m[2]);
 }
 
 export function getSlotStatus(

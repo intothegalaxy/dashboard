@@ -573,13 +573,26 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs"
                   placeholder="포인트"
                 />
-                <input
-                  type="text"
-                  value={taskTime}
-                  onChange={(e) => setTaskTime(e.target.value)}
-                  placeholder="시간 힌트 (18:00)"
-                  className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs"
-                />
+                <div className="relative">
+                  <input
+                    type="time"
+                    value={/^\d{2}:\d{2}$/.test(taskTime) ? taskTime : ''}
+                    onChange={(e) => setTaskTime(e.target.value)}
+                    title="시작 시간 (선택)"
+                    aria-label="시작 시간"
+                    className="w-full rounded-xl border border-slate-200 px-2 py-2 text-xs"
+                  />
+                  {taskTime && (
+                    <button
+                      type="button"
+                      onClick={() => setTaskTime('')}
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
+                      title="시간 지우기"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
               </div>
               {renderColorPicker(taskColor, setTaskColor)}
               <div className="flex gap-2">
@@ -668,7 +681,9 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                             {child?.emoji} {t.title}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            {t.date} · +{t.points}P {t.completed ? '· 완료됨' : ''}
+                            {t.date}
+                            {t.timeHint ? ` · ${t.timeHint}` : ''} · +{t.points}P{' '}
+                            {t.completed ? '· 완료됨' : ''}
                           </div>
                         </div>
                         <div className="flex items-center gap-0.5 shrink-0">
