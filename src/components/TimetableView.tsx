@@ -19,12 +19,15 @@ interface TimetableViewProps {
   data: DashboardData;
   todayKey: string;
   selectedChildId: string | 'both';
+  /** When true, only show fixed weekly timetable slots (exclude one-off tasks & events) */
+  fixedOnly?: boolean;
 }
 
 export const TimetableView: React.FC<TimetableViewProps> = ({
   data,
   todayKey,
   selectedChildId,
+  fixedOnly = false,
 }) => {
   const todayDow = getDayOfWeek(todayKey);
   const [showWeekend, setShowWeekend] = useState(true);
@@ -68,29 +71,31 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       });
     }
 
-    for (const task of data.tasks) {
-      if (!task.timeHint?.trim()) continue;
-      if (!activeChildIds.includes(task.childId)) continue;
-      if (!thisWeekDateSet.has(task.date)) continue;
-      const dow = getDayOfWeek(task.date);
-      map.get(dow)?.push({
-        kind: 'task',
-        sortMin: timeToMinutes(task.timeHint),
-        task,
-      });
-    }
+    if (!fixedOnly) {
+      for (const task of data.tasks) {
+        if (!task.timeHint?.trim()) continue;
+        if (!activeChildIds.includes(task.childId)) continue;
+        if (!thisWeekDateSet.has(task.date)) continue;
+        const dow = getDayOfWeek(task.date);
+        map.get(dow)?.push({
+          kind: 'task',
+          sortMin: timeToMinutes(task.timeHint),
+          task,
+        });
+      }
 
-    for (const ev of data.events) {
-      if (!ev.startTime?.trim()) continue;
-      if (ev.scope !== 'family' && !activeChildIds.includes(ev.scope)) continue;
-      for (const dk of thisWeekDates) {
-        if (isDateInRange(dk, ev.date, ev.endDate)) {
-          const dow = getDayOfWeek(dk);
-          map.get(dow)?.push({
-            kind: 'event',
-            sortMin: timeToMinutes(ev.startTime),
-            ev,
-          });
+      for (const ev of data.events) {
+        if (!ev.startTime?.trim()) continue;
+        if (ev.scope !== 'family' && !activeChildIds.includes(ev.scope)) continue;
+        for (const dk of thisWeekDates) {
+          if (isDateInRange(dk, ev.date, ev.endDate)) {
+            const dow = getDayOfWeek(dk);
+            map.get(dow)?.push({
+              kind: 'event',
+              sortMin: timeToMinutes(ev.startTime),
+              ev,
+            });
+          }
         }
       }
     }
@@ -99,7 +104,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       list.sort((a, b) => a.sortMin - b.sortMin);
     }
     return map;
-  }, [data.timetable, data.tasks, data.events, activeChildIds, todayKey]);
+  }, [data.timetable, data.tasks, data.events, activeChildIds, todayKey, fixedOnly]);
 
   return (
     <div className="space-y-4">

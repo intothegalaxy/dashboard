@@ -117,6 +117,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   const [listKindFilter, setListKindFilter] = useState<ListKindFilter>('all');
   const [previewMode, setPreviewMode] = useState<PreviewMode>('timetable');
   const [previewChild, setPreviewChild] = useState<string>('all');
+  const [printFixedOnly, setPrintFixedOnly] = useState(true);
 
   // --- Timetable form ---
   const [editingTimetableId, setEditingTimetableId] = useState<string | null>(null);
@@ -1630,14 +1631,26 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handlePrintTimetable}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
-          >
-            <Printer className="w-4 h-4" />
-            시간표 프린트
-          </button>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={printFixedOnly}
+                onChange={(e) => setPrintFixedOnly(e.target.checked)}
+                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>고정 시간표(학교·학원)만 출력</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={handlePrintTimetable}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+            >
+              <Printer className="w-4 h-4" />
+              시간표 프린트
+            </button>
+          </div>
         </div>
 
         {previewMode === 'timetable' ? (
@@ -1645,6 +1658,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             data={data}
             todayKey={todayKey}
             selectedChildId={previewChild === 'all' ? 'both' : previewChild}
+            fixedOnly={printFixedOnly}
           />
         ) : (
           <ScheduleView
