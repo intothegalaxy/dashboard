@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Clock, MapPin } from 'lucide-react';
 import {
   DashboardData,
+  EVENT_CATEGORY_META,
   ITEM_COLOR_THEMES,
   TIMETABLE_CATEGORY_META,
 } from '../types/dashboard';
@@ -10,6 +11,7 @@ import {
   WEEK_ORDER_MON_FIRST,
   getDayOfWeek,
   getWeekDateKeys,
+  isDateInRange,
   timeToMinutes,
 } from '../utils/date';
 
@@ -47,13 +49,15 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
 
   type TimetableEntry =
     | { kind: 'slot'; sortMin: number; slot: DashboardData['timetable'][number] }
-    | { kind: 'task'; sortMin: number; task: DashboardData['tasks'][number] };
+    | { kind: 'task'; sortMin: number; task: DashboardData['tasks'][number] }
+    | { kind: 'event'; sortMin: number; ev: DashboardData['events'][number] };
 
   const entriesByDay = useMemo(() => {
     const map = new Map<number, TimetableEntry[]>();
     for (let d = 0; d < 7; d++) map.set(d, []);
 
-    const thisWeekDateSet = new Set(getWeekDateKeys(todayKey));
+    const thisWeekDates = getWeekDateKeys(todayKey);
+    const thisWeekDateSet = new Set(thisWeekDates);
 
     for (const slot of data.timetable) {
       if (slot.childId !== 'all' && !activeChildIds.includes(slot.childId)) continue;
@@ -76,11 +80,26 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       });
     }
 
+    for (const ev of data.events) {
+      if (!ev.startTime?.trim()) continue;
+      if (ev.scope !== 'family' && !activeChildIds.includes(ev.scope)) continue;
+      for (const dk of thisWeekDates) {
+        if (isDateInRange(dk, ev.date, ev.endDate)) {
+          const dow = getDayOfWeek(dk);
+          map.get(dow)?.push({
+            kind: 'event',
+            sortMin: timeToMinutes(ev.startTime),
+            ev,
+          });
+        }
+      }
+    }
+
     for (const list of map.values()) {
       list.sort((a, b) => a.sortMin - b.sortMin);
     }
     return map;
-  }, [data.timetable, data.tasks, activeChildIds, todayKey]);
+  }, [data.timetable, data.tasks, data.events, activeChildIds, todayKey]);
 
   return (
     <div className="space-y-4">
@@ -170,6 +189,43 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
               ) : (
                 <div className="space-y-2">
                   {entries.map((entry) => {
+                    if (entry.kind === 'event') {
+                      const { ev } = entry;
+                      const meta = EVENT_CATEGORY_META[ev.category];
+                      const customColor = ev.color
+                        ? ITEM_COLOR_THEMES[ev.color]
+                        : undefined;
+                      const owner =
+                        ev.scope === 'family'
+                          ? '가족'
+                          : childMap.get(ev.scope)?.name;
+                      return (
+                        <div
+                          key={`ttv_ev_${ev.id}_${dow}`}
+                          className={`p-2 rounded-xl border ${
+                            customColor ? customColor.card : meta.chip
+                          }`}
+                        >
+                          <div className="text-[11px] font-semibold opacity-80 flex items-center justify-between gap-1">
+                            <span>
+                              {ev.startTime}
+                              {ev.endTime ? `–${ev.endTime}` : ''}
+                            </span>
+                            <span className="text-[10px] font-bold px-1 rounded bg-white/75 text-slate-700">
+                              일정
+                            </span>
+                          </div>
+                          <div className="text-xs font-bold mt-0.5 leading-snug">
+                            {ev.title}
+                          </div>
+                          {selectedChildId === 'both' && owner && (
+                            <div className="text-[10px] opacity-80 mt-1 text-right font-semibold">
+                              {owner}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
                     if (entry.kind === 'task') {
                       const { task } = entry;
                       const customColor = task.color
@@ -290,6 +346,48 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             </p>
           ) : (
             (entriesByDay.get(mobileDay) || []).map((entry) => {
+              if (entry.kind === 'event') {
+                const { ev } = entry;
+                const meta = EVENT_CATEGORY_META[ev.category];
+                const customColor = ev.color
+                  ? ITEM_COLOR_THEMES[ev.color]
+                  : undefined;
+                const owner =
+                  ev.scope === 'family' ? '가족' : childMap.get(ev.scope)?.name;
+                return (
+                  <div
+                    key={`m_ev_${ev.id}_${mobileDay}`}
+                    className={`flex items-center gap-3 p-3 rounded-xl border ${
+                      customColor ? customColor.card : meta.chip
+                    }`}
+                  >
+                    <div
+                      className={`w-1.5 self-stretch rounded-full shrink-0 ${
+                        customColor ? customColor.bar : meta.dot
+                      }`}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-800 truncate">
+                          {ev.title}
+                        </span>
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/80 text-slate-700 shrink-0">
+                          일정
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-slate-600 mt-1">
+                        <span>
+                          {ev.startTime}
+                          {ev.endTime ? ` – ${ev.endTime}` : ''}
+                        </span>
+                        {selectedChildId === 'both' && owner && (
+                          <span className="font-semibold">{owner}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
               if (entry.kind === 'task') {
                 const { task } = entry;
                 const customColor = task.color

@@ -99,6 +99,12 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
 
   const todayTimedTasks = daily.tasks.filter((t) => Boolean(t.timeHint?.trim()));
+  const todayTimedEvents = data.events.filter(
+    (ev) =>
+      isDateInRange(todayKey, ev.date, ev.endDate) &&
+      (ev.scope === 'family' || ev.scope === child.id) &&
+      Boolean(ev.startTime?.trim())
+  );
   const todayTimeline = [
     ...todaySlots.map((slot) => ({
       kind: 'slot' as const,
@@ -109,6 +115,11 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
       kind: 'task' as const,
       sortMin: timeToMinutes(task.timeHint || ''),
       task,
+    })),
+    ...todayTimedEvents.map((ev) => ({
+      kind: 'event' as const,
+      sortMin: timeToMinutes(ev.startTime || ''),
+      ev,
     })),
   ].sort((a, b) => a.sortMin - b.sortMin);
 
@@ -399,6 +410,40 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
           ) : (
             <div className="space-y-2">
               {todayTimeline.map((entry) => {
+                if (entry.kind === 'event') {
+                  const { ev } = entry;
+                  const meta = EVENT_CATEGORY_META[ev.category];
+                  const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
+                  return (
+                    <div
+                      key={`tt_ev_${ev.id}`}
+                      className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
+                        customColor ? customColor.card : meta.chip
+                      }`}
+                    >
+                      <div
+                        className={`w-1.5 self-stretch rounded-full shrink-0 ${
+                          customColor ? customColor.bar : meta.dot
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-slate-800 truncate">
+                            {ev.title}
+                          </span>
+                          <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-white/80 text-slate-700 shrink-0">
+                            일정
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-600 mt-0.5">
+                          {ev.startTime}
+                          {ev.endTime ? ` – ${ev.endTime}` : ''}
+                          {ev.memo ? ` · ${ev.memo}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
                 if (entry.kind === 'task') {
                   const { task } = entry;
                   const customColor = task.color
@@ -684,6 +729,18 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
         sortMin: timeToMinutes(task.timeHint || ''),
         task,
       })),
+    ...data.events
+      .filter(
+        (ev) =>
+          isDateInRange(todayKey, ev.date, ev.endDate) &&
+          (ev.scope === 'family' || ev.scope === child.id) &&
+          Boolean(ev.startTime?.trim())
+      )
+      .map((ev) => ({
+        kind: 'event' as const,
+        sortMin: timeToMinutes(ev.startTime || ''),
+        ev,
+      })),
   ].sort((a, b) => a.sortMin - b.sortMin);
 
   return (
@@ -837,6 +894,26 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
           <p className="text-xs text-slate-400">시간표 없음</p>
         ) : (
           compactTimeline.map((entry) => {
+            if (entry.kind === 'event') {
+              const { ev } = entry;
+              const meta = EVENT_CATEGORY_META[ev.category];
+              const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
+              return (
+                <div
+                  key={`ce_${ev.id}`}
+                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${
+                    customColor ? customColor.card : meta.chip
+                  }`}
+                >
+                  <span className="truncate flex-1">
+                    {ev.startTime} {ev.title}
+                  </span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/80 text-slate-700 shrink-0">
+                    일정
+                  </span>
+                </div>
+              );
+            }
             if (entry.kind === 'task') {
               const { task } = entry;
               const customColor = task.color ? ITEM_COLOR_THEMES[task.color] : undefined;

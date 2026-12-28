@@ -581,11 +581,17 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   return (
                     <div
                       key={ev.id}
-                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold leading-tight truncate ${
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] leading-tight ${
                         customColor ? customColor.chip : meta.chip
                       }`}
                     >
-                      {ev.title}
+                      <div className="font-semibold truncate">{ev.title}</div>
+                      {ev.startTime && (
+                        <div className="text-[10px] opacity-80 mt-0.5">
+                          {ev.startTime}
+                          {ev.endTime ? `–${ev.endTime}` : ''}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -875,7 +881,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         customColor ? customColor.card : meta.chip
                       }`}
                     >
-                      <div className="font-bold">{ev.title}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold truncate">{ev.title}</span>
+                        {ev.startTime && (
+                          <span className="text-[11px] font-semibold opacity-80 shrink-0">
+                            {ev.startTime}
+                            {ev.endTime ? `–${ev.endTime}` : ''}
+                          </span>
+                        )}
+                      </div>
                       {ev.memo && <div className="mt-0.5 opacity-80">{ev.memo}</div>}
                     </div>
                   );

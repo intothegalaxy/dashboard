@@ -1357,18 +1357,48 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="time"
-                  value={evStart}
-                  onChange={(e) => setEvStart(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                />
-                <input
-                  type="time"
-                  value={evEnd}
-                  onChange={(e) => setEvEnd(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                />
+                <div>
+                  <label className="text-[11px] text-slate-500">시작 시간 (선택)</label>
+                  <div className="relative">
+                    <input
+                      type="time"
+                      value={evStart}
+                      onChange={(e) => setEvStart(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    />
+                    {evStart && (
+                      <button
+                        type="button"
+                        onClick={() => setEvStart('')}
+                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
+                        title="시작 시간 지우기"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[11px] text-slate-500">종료 시간 (선택)</label>
+                  <div className="relative">
+                    <input
+                      type="time"
+                      value={evEnd}
+                      onChange={(e) => setEvEnd(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    />
+                    {evEnd && (
+                      <button
+                        type="button"
+                        onClick={() => setEvEnd('')}
+                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
+                        title="종료 시간 지우기"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
               <input
                 type="text"
@@ -1477,6 +1507,9 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                           <div className="text-slate-500">
                             {ev.date}
                             {ev.endDate ? ` ~ ${ev.endDate}` : ''}
+                            {ev.startTime
+                              ? ` · ${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''}`
+                              : ''}
                             {ev.memo ? ` · ${ev.memo}` : ''}
                           </div>
                         </div>
