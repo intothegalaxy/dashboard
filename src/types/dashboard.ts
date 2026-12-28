@@ -26,6 +26,7 @@ export interface RoutineTemplate {
   /** 0=일, 1=월, 2=화, 3=수, 4=목, 5=금, 6=토. 빈 배열이면 매일 반복 */
   daysOfWeek: number[];
   timeHint?: string;
+  stickerId?: string;
   active: boolean;
   updatedAt: string;
 }
@@ -49,6 +50,7 @@ export interface TodoTask {
   category: TaskCategory;
   points: number;
   timeHint?: string;
+  stickerId?: string;
   completed: boolean;
   completedAt?: string;
   updatedAt: string;
@@ -72,6 +74,7 @@ export interface TimetableSlot {
   location?: string;
   category: TimetableCategory;
   note?: string;
+  stickerId?: string;
   updatedAt: string;
 }
 
@@ -87,6 +90,7 @@ export interface CalendarEvent {
   endTime?: string;
   category: EventCategory;
   memo?: string;
+  stickerId?: string;
   updatedAt: string;
 }
 

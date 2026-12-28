@@ -53,6 +53,7 @@ import {
   convertFileToStaticSticker,
   estimateStickerBytes,
 } from '../utils/stickerConverter';
+import { StickerPickerModal } from './StickerPickerModal';
 
 type AdminTab = 'tasks' | 'timetable' | 'events' | 'rewards' | 'stickers' | 'settings';
 
@@ -69,13 +70,16 @@ interface ParentPanelProps {
     strategy: 'pull-remote' | 'push-local' | 'merge'
   ) => Promise<void>;
   onAddTask: (input: Omit<TodoTask, 'id' | 'completed' | 'completedAt' | 'updatedAt'>) => void;
+  onUpdateTask: (task: TodoTask) => void;
   onDeleteTask: (id: string) => void;
   onAddRoutine: (input: Omit<RoutineTemplate, 'id' | 'updatedAt'>) => void;
   onUpdateRoutine: (r: RoutineTemplate) => void;
   onDeleteRoutine: (id: string) => void;
   onAddTimetableSlot: (input: Omit<TimetableSlot, 'id' | 'updatedAt'>) => void;
+  onUpdateTimetableSlot: (slot: TimetableSlot) => void;
   onDeleteTimetableSlot: (id: string) => void;
   onAddEvent: (input: Omit<CalendarEvent, 'id' | 'updatedAt'>) => void;
+  onUpdateEvent: (event: CalendarEvent) => void;
   onDeleteEvent: (id: string) => void;
   onAddReward: (input: Omit<RewardItem, 'id' | 'updatedAt'>) => void;
   onDeleteReward: (id: string) => void;
@@ -104,6 +108,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   const [taskCat, setTaskCat] = useState<TaskCategory>('study');
   const [taskPoints, setTaskPoints] = useState(15);
   const [taskTime, setTaskTime] = useState('');
+  const [taskStickerId, setTaskStickerId] = useState<string | undefined>(undefined);
 
   const [rtChild, setRtChild] = useState<string>('all');
   const [rtTitle, setRtTitle] = useState('');
@@ -111,6 +116,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   const [rtPoints, setRtPoints] = useState(10);
   const [rtDays, setRtDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [rtTime, setRtTime] = useState('');
+  const [rtStickerId, setRtStickerId] = useState<string | undefined>(undefined);
 
   // --- Timetable form state ---
   const [ttChild, setTtChild] = useState<string>(data.children[0]?.id || 'child_1');
@@ -120,6 +126,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   const [ttTitle, setTtTitle] = useState('');
   const [ttLocation, setTtLocation] = useState('');
   const [ttCat, setTtCat] = useState<TimetableCategory>('academy');
+  const [ttStickerId, setTtStickerId] = useState<string | undefined>(undefined);
   const [ttFilterChild, setTtFilterChild] = useState<string>('all');
 
   // --- Event form state ---
@@ -131,6 +138,62 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   const [evEnd, setEvEnd] = useState('');
   const [evCat, setEvCat] = useState<EventCategory>('family');
   const [evMemo, setEvMemo] = useState('');
+  const [evStickerId, setEvStickerId] = useState<string | undefined>(undefined);
+
+  // --- Parent-only sticker picker modal ---
+  const [pickerState, setPickerState] = useState<{
+    title: string;
+    currentStickerId?: string;
+    onSelect: (stickerId: string | undefined) => void;
+  } | null>(null);
+
+  const stickerMap = new Map(data.stickers.map((s) => [s.id, s]));
+
+  const renderFormStickerRow = (
+    stickerId: string | undefined,
+    onPick: () => void,
+    onClear: () => void
+  ) => {
+    const st = stickerId ? stickerMap.get(stickerId) : undefined;
+    return (
+      <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200">
+        <div className="flex items-center gap-2 min-w-0">
+          {st ? (
+            <>
+              <img
+                src={st.dataUrl}
+                alt={st.name}
+                className="w-8 h-8 object-contain shrink-0"
+              />
+              <span className="text-xs font-semibold text-slate-700 truncate">
+                {st.name}
+              </span>
+            </>
+          ) : (
+            <span className="text-xs text-slate-400">스티커 없음 (선택 사항)</span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {st && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:bg-slate-200"
+            >
+              빼기
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onPick}
+            className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 text-xs font-bold text-indigo-600 inline-flex items-center gap-1"
+          >
+            <Sticker className="w-3.5 h-3.5" /> {st ? '변경' : '스티커 선택'}
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   // --- Rewards & Points form state ---
   const [ptChild, setPtChild] = useState(data.children[0]?.id || 'child_1');
@@ -481,6 +544,16 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs"
                 />
               </div>
+              {renderFormStickerRow(
+                taskStickerId,
+                () =>
+                  setPickerState({
+                    title: '할 일 스티커 선택',
+                    currentStickerId: taskStickerId,
+                    onSelect: setTaskStickerId,
+                  }),
+                () => setTaskStickerId(undefined)
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -492,8 +565,10 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     category: taskCat,
                     points: taskPoints,
                     timeHint: taskTime.trim() || undefined,
+                    stickerId: taskStickerId,
                   });
                   setTaskTitle('');
+                  setTaskStickerId(undefined);
                   showNotice('할 일이 추가되었습니다.');
                 }}
                 className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 hover:bg-indigo-700"
@@ -511,26 +586,53 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   .sort((a, b) => b.date.localeCompare(a.date))
                   .map((t) => {
                     const child = data.children.find((c) => c.id === t.childId);
+                    const st = t.stickerId ? stickerMap.get(t.stickerId) : undefined;
                     return (
                       <div
                         key={t.id}
                         className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 text-xs"
                       >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-slate-800 truncate">
-                            {child?.emoji} {t.title}
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-slate-800 truncate">
+                              {child?.emoji} {t.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {t.date} · +{t.points}P {t.completed ? '· 완료됨' : ''}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-slate-500">
-                            {t.date} · +{t.points}P {t.completed ? '· 완료됨' : ''}
-                          </div>
+                          {st && (
+                            <img
+                              src={st.dataUrl}
+                              alt={st.name}
+                              className="w-7 h-7 object-contain shrink-0"
+                            />
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => props.onDeleteTask(t.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPickerState({
+                                title: `"${t.title}" 스티커`,
+                                currentStickerId: t.stickerId,
+                                onSelect: (sid) =>
+                                  props.onUpdateTask({ ...t, stickerId: sid }),
+                              })
+                            }
+                            className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50"
+                            title="스티커 지정/변경"
+                          >
+                            <Sticker className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => props.onDeleteTask(t.id)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -623,6 +725,16 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   })}
                 </div>
               </div>
+              {renderFormStickerRow(
+                rtStickerId,
+                () =>
+                  setPickerState({
+                    title: '반복 루틴 스티커 선택',
+                    currentStickerId: rtStickerId,
+                    onSelect: setRtStickerId,
+                  }),
+                () => setRtStickerId(undefined)
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -634,9 +746,11 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     points: rtPoints,
                     daysOfWeek: rtDays,
                     timeHint: rtTime.trim() || undefined,
+                    stickerId: rtStickerId,
                     active: true,
                   });
                   setRtTitle('');
+                  setRtStickerId(undefined);
                   showNotice('반복 루틴이 추가되었습니다.');
                 }}
                 className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
@@ -657,26 +771,53 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     r.daysOfWeek.length === 0
                       ? '매일'
                       : r.daysOfWeek.map((d) => DAY_LABELS[d]).join('·');
+                  const st = r.stickerId ? stickerMap.get(r.stickerId) : undefined;
                   return (
                     <div
                       key={r.id}
                       className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 text-xs"
                     >
-                      <div className="min-w-0">
-                        <div className="font-semibold text-slate-800 truncate">
-                          [{owner}] {r.title}
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-slate-800 truncate">
+                            [{owner}] {r.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {daysStr} · +{r.points}P {r.timeHint ? `· ${r.timeHint}` : ''}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          {daysStr} · +{r.points}P {r.timeHint ? `· ${r.timeHint}` : ''}
-                        </div>
+                        {st && (
+                          <img
+                            src={st.dataUrl}
+                            alt={st.name}
+                            className="w-7 h-7 object-contain shrink-0"
+                          />
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => props.onDeleteRoutine(r.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPickerState({
+                              title: `"${r.title}" 스티커`,
+                              currentStickerId: r.stickerId,
+                              onSelect: (sid) =>
+                                props.onUpdateRoutine({ ...r, stickerId: sid }),
+                            })
+                          }
+                          className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50"
+                          title="스티커 지정/변경"
+                        >
+                          <Sticker className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => props.onDeleteRoutine(r.id)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -773,6 +914,16 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   })}
                 </div>
               </div>
+              {renderFormStickerRow(
+                ttStickerId,
+                () =>
+                  setPickerState({
+                    title: '시간표 스티커 선택',
+                    currentStickerId: ttStickerId,
+                    onSelect: setTtStickerId,
+                  }),
+                () => setTtStickerId(undefined)
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -786,10 +937,12 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       title: ttTitle.trim(),
                       location: ttLocation.trim() || undefined,
                       category: ttCat,
+                      stickerId: ttStickerId,
                     });
                   }
                   setTtTitle('');
                   setTtLocation('');
+                  setTtStickerId(undefined);
                   showNotice(`${ttDays.length}개 요일에 시간표가 추가되었습니다.`);
                 }}
                 className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
@@ -832,27 +985,57 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       slot.childId === 'all'
                         ? '공통'
                         : data.children.find((c) => c.id === slot.childId)?.name;
+                    const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
                     return (
                       <div
                         key={slot.id}
                         className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 text-xs"
                       >
-                        <div className="min-w-0">
-                          <span className="inline-block font-bold text-indigo-700 mr-1.5">
-                            {DAY_LABELS[slot.dayOfWeek]} {slot.startTime}–{slot.endTime}
-                          </span>
-                          <span className="font-semibold text-slate-800">
-                            {slot.title}
-                          </span>
-                          <span className="text-slate-500 ml-1.5">({owner})</span>
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <div className="min-w-0 flex-1">
+                            <span className="inline-block font-bold text-indigo-700 mr-1.5">
+                              {DAY_LABELS[slot.dayOfWeek]} {slot.startTime}–{slot.endTime}
+                            </span>
+                            <span className="font-semibold text-slate-800">
+                              {slot.title}
+                            </span>
+                            <span className="text-slate-500 ml-1.5">({owner})</span>
+                          </div>
+                          {st && (
+                            <img
+                              src={st.dataUrl}
+                              alt={st.name}
+                              className="w-7 h-7 object-contain shrink-0"
+                            />
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => props.onDeleteTimetableSlot(slot.id)}
-                          className="p-1 text-slate-400 hover:text-rose-600"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPickerState({
+                                title: `"${slot.title}" 스티커`,
+                                currentStickerId: slot.stickerId,
+                                onSelect: (sid) =>
+                                  props.onUpdateTimetableSlot({
+                                    ...slot,
+                                    stickerId: sid,
+                                  }),
+                              })
+                            }
+                            className="p-1 rounded-lg text-indigo-500 hover:bg-indigo-50"
+                            title="스티커 지정/변경"
+                          >
+                            <Sticker className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => props.onDeleteTimetableSlot(slot.id)}
+                            className="p-1 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -941,6 +1124,16 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 onChange={(e) => setEvMemo(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
+              {renderFormStickerRow(
+                evStickerId,
+                () =>
+                  setPickerState({
+                    title: '일정 스티커 선택',
+                    currentStickerId: evStickerId,
+                    onSelect: setEvStickerId,
+                  }),
+                () => setEvStickerId(undefined)
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -954,10 +1147,12 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     endTime: evEnd || undefined,
                     category: evCat,
                     memo: evMemo.trim() || undefined,
+                    stickerId: evStickerId,
                   });
                   setEvTitle('');
                   setEvMemo('');
                   setEvEndDate('');
+                  setEvStickerId(undefined);
                   showNotice('일정이 추가되었습니다.');
                 }}
                 className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
@@ -979,29 +1174,56 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       ev.scope === 'family'
                         ? '가족'
                         : data.children.find((c) => c.id === ev.scope)?.name;
+                    const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                     return (
                       <div
                         key={ev.id}
                         className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 text-xs"
                       >
-                        <div className="min-w-0">
-                          <div className="font-bold text-slate-800">
-                            {ev.title}{' '}
-                            <span className="font-normal text-slate-500">({owner})</span>
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-slate-800">
+                              {ev.title}{' '}
+                              <span className="font-normal text-slate-500">({owner})</span>
+                            </div>
+                            <div className="text-slate-500">
+                              {ev.date}
+                              {ev.endDate ? ` ~ ${ev.endDate}` : ''}
+                              {ev.memo ? ` · ${ev.memo}` : ''}
+                            </div>
                           </div>
-                          <div className="text-slate-500">
-                            {ev.date}
-                            {ev.endDate ? ` ~ ${ev.endDate}` : ''}
-                            {ev.memo ? ` · ${ev.memo}` : ''}
-                          </div>
+                          {st && (
+                            <img
+                              src={st.dataUrl}
+                              alt={st.name}
+                              className="w-8 h-8 object-contain shrink-0"
+                            />
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => props.onDeleteEvent(ev.id)}
-                          className="p-1 text-slate-400 hover:text-rose-600"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPickerState({
+                                title: `"${ev.title}" 스티커`,
+                                currentStickerId: ev.stickerId,
+                                onSelect: (sid) =>
+                                  props.onUpdateEvent({ ...ev, stickerId: sid }),
+                              })
+                            }
+                            className="p-1 rounded-lg text-indigo-500 hover:bg-indigo-50"
+                            title="스티커 지정/변경"
+                          >
+                            <Sticker className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => props.onDeleteEvent(ev.id)}
+                            className="p-1 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -1866,6 +2088,17 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
           </div>
         )}
       </main>
+
+      {pickerState && (
+        <StickerPickerModal
+          title={pickerState.title}
+          folders={data.stickerFolders}
+          stickers={data.stickers}
+          selectedStickerId={pickerState.currentStickerId}
+          onSelect={pickerState.onSelect}
+          onClose={() => setPickerState(null)}
+        />
+      )}
     </div>
   );
 };

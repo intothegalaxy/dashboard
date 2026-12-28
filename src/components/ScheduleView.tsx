@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Clock,
   Calendar as CalendarIcon,
-  Sticker,
 } from 'lucide-react';
 import {
   CHILD_COLOR_THEMES,
@@ -37,7 +36,6 @@ interface ScheduleViewProps {
   selectedChildId: string | 'both';
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
-  onOpenStickerPicker: (childId: string, dateKey: string) => void;
 }
 
 export const ScheduleView: React.FC<ScheduleViewProps> = ({
@@ -46,7 +44,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   selectedChildId,
   onToggleRoutine,
   onToggleTask,
-  onOpenStickerPicker,
 }) => {
   const [mode, setMode] = useState<ScheduleMode>('weekly');
   const [cursorDate, setCursorDate] = useState<string>(todayKey);
@@ -65,16 +62,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     () => new Map(data.stickers.map((s) => [s.id, s])),
     [data.stickers]
   );
-
-  const pickerChildId =
-    selectedChildId === 'both' ? data.children[0]?.id || 'family' : selectedChildId;
-
-  const getStickersForDate = (dateKey: string) =>
-    data.placedStickers.filter(
-      (p) =>
-        p.date === dateKey &&
-        (p.childId === 'family' || activeChildIds.includes(p.childId))
-    );
 
   const moveCursor = (dir: -1 | 1) => {
     if (mode === 'daily') {
@@ -182,41 +169,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       {mode === 'daily' && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-slate-400" />
-                시간표 & 일정
-              </h3>
-              <button
-                type="button"
-                onClick={() => onOpenStickerPicker(pickerChildId, cursorDate)}
-                className="px-2.5 py-1 rounded-xl border border-slate-200 hover:bg-indigo-50 text-xs font-bold text-slate-600 inline-flex items-center gap-1"
-              >
-                <Sticker className="w-3.5 h-3.5 text-indigo-500" /> 스티커
-              </button>
-            </div>
-
-            {getStickersForDate(cursorDate).length > 0 && (
-              <div className="flex items-center gap-2 flex-wrap p-2 rounded-xl bg-slate-50 border border-slate-100">
-                {getStickersForDate(cursorDate).map((ps) => {
-                  const st = stickerMap.get(ps.stickerId);
-                  if (!st) return null;
-                  return (
-                    <button
-                      key={ps.id}
-                      type="button"
-                      onClick={() => onOpenStickerPicker(ps.childId, cursorDate)}
-                    >
-                      <img
-                        src={st.dataUrl}
-                        alt={st.name}
-                        className="w-11 h-11 object-contain"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-slate-400" />
+              시간표 & 일정
+            </h3>
 
             {/* Events */}
             {getEventsForDate(cursorDate).length > 0 && (
@@ -226,22 +182,32 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   const meta = EVENT_CATEGORY_META[ev.category];
                   const owner =
                     ev.scope === 'family' ? '가족' : childMap.get(ev.scope)?.name || '';
+                  const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                   return (
                     <div
                       key={ev.id}
-                      className={`p-2.5 rounded-xl border text-sm ${meta.chip}`}
+                      className={`p-2.5 rounded-xl border text-sm flex items-center gap-2.5 ${meta.chip}`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold">{ev.title}</span>
-                        <span className="text-[11px] font-semibold opacity-80">
-                          {owner}
-                        </span>
-                      </div>
-                      {(ev.startTime || ev.memo) && (
-                        <div className="text-xs opacity-80 mt-0.5">
-                          {ev.startTime && `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''} `}
-                          {ev.memo}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold truncate">{ev.title}</span>
+                          <span className="text-[11px] font-semibold opacity-80 shrink-0">
+                            {owner}
+                          </span>
                         </div>
+                        {(ev.startTime || ev.memo) && (
+                          <div className="text-xs opacity-80 mt-0.5">
+                            {ev.startTime && `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''} `}
+                            {ev.memo}
+                          </div>
+                        )}
+                      </div>
+                      {st && (
+                        <img
+                          src={st.dataUrl}
+                          alt={st.name}
+                          className="w-10 h-10 object-contain shrink-0"
+                        />
                       )}
                     </div>
                   );
@@ -261,12 +227,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   const meta = TIMETABLE_CATEGORY_META[slot.category];
                   const owner =
                     slot.childId === 'all' ? '공통' : childMap.get(slot.childId)?.name;
+                  const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
                   return (
                     <div
                       key={slot.id}
-                      className="flex items-stretch gap-3 p-2.5 rounded-xl border border-slate-200 bg-white"
+                      className="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-white"
                     >
-                      <div className={`w-1 rounded-full shrink-0 ${meta.bar}`} />
+                      <div className={`w-1 self-stretch rounded-full shrink-0 ${meta.bar}`} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold text-slate-800 truncate">
@@ -281,6 +248,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           {slot.location ? ` · ${slot.location}` : ''}
                         </div>
                       </div>
+                      {st && (
+                        <img
+                          src={st.dataUrl}
+                          alt={st.name}
+                          className="w-9 h-9 object-contain shrink-0"
+                        />
+                      )}
                     </div>
                   );
                 })
@@ -309,60 +283,92 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     <p className="text-xs text-slate-400">할 일이 없습니다.</p>
                   ) : (
                     <div className="space-y-1.5">
-                      {daily.routines.map(({ template, completed }) => (
-                        <button
-                          key={template.id}
-                          type="button"
-                          onClick={() => onToggleRoutine(cid, cursorDate, template)}
-                          className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50"
-                        >
-                          <span
-                            className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
-                              completed
-                                ? `${theme.bg} border-transparent text-white`
-                                : 'border-slate-300'
-                            }`}
+                      {daily.routines.map(({ template, completed }) => {
+                        const st = template.stickerId
+                          ? stickerMap.get(template.stickerId)
+                          : undefined;
+                        return (
+                          <button
+                            key={template.id}
+                            type="button"
+                            onClick={() => onToggleRoutine(cid, cursorDate, template)}
+                            className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50"
                           >
-                            {completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                          </span>
-                          <span
-                            className={`text-sm flex-1 ${
-                              completed ? 'line-through text-slate-400' : 'text-slate-800'
-                            }`}
+                            <span
+                              className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
+                                completed
+                                  ? `${theme.bg} border-transparent text-white`
+                                  : 'border-slate-300'
+                              }`}
+                            >
+                              {completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            </span>
+                            <span
+                              className={`text-sm flex-1 min-w-0 truncate ${
+                                completed ? 'line-through text-slate-400' : 'text-slate-800'
+                              }`}
+                            >
+                              {template.title}
+                            </span>
+                            {st && (
+                              <img
+                                src={st.dataUrl}
+                                alt={st.name}
+                                className={`w-8 h-8 object-contain shrink-0 ${
+                                  completed ? 'opacity-50' : ''
+                                }`}
+                              />
+                            )}
+                            <span className="text-xs text-slate-400 shrink-0">
+                              +{template.points}P
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {daily.tasks.map((task) => {
+                        const st = task.stickerId
+                          ? stickerMap.get(task.stickerId)
+                          : undefined;
+                        return (
+                          <button
+                            key={task.id}
+                            type="button"
+                            onClick={() => onToggleTask(task.id)}
+                            className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50"
                           >
-                            {template.title}
-                          </span>
-                          <span className="text-xs text-slate-400">+{template.points}P</span>
-                        </button>
-                      ))}
-                      {daily.tasks.map((task) => (
-                        <button
-                          key={task.id}
-                          type="button"
-                          onClick={() => onToggleTask(task.id)}
-                          className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50"
-                        >
-                          <span
-                            className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
-                              task.completed
-                                ? `${theme.bg} border-transparent text-white`
-                                : 'border-slate-300'
-                            }`}
-                          >
-                            {task.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                          </span>
-                          <span
-                            className={`text-sm flex-1 ${
-                              task.completed
-                                ? 'line-through text-slate-400'
-                                : 'text-slate-800'
-                            }`}
-                          >
-                            {task.title}
-                          </span>
-                          <span className="text-xs text-indigo-500">+{task.points}P</span>
-                        </button>
-                      ))}
+                            <span
+                              className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
+                                task.completed
+                                  ? `${theme.bg} border-transparent text-white`
+                                  : 'border-slate-300'
+                              }`}
+                            >
+                              {task.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            </span>
+                            <span
+                              className={`text-sm flex-1 min-w-0 truncate ${
+                                task.completed
+                                  ? 'line-through text-slate-400'
+                                  : 'text-slate-800'
+                              }`}
+                            >
+                              {task.title}
+                            </span>
+                            {st && (
+                              <img
+                                src={st.dataUrl}
+                                alt={st.name}
+                                className={`w-8 h-8 object-contain shrink-0 ${
+                                  task.completed ? 'opacity-50' : ''
+                                }`}
+                              />
+                            )}
+                            <span className="text-xs text-indigo-500 shrink-0">
+                              +{task.points}P
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -381,7 +387,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             const dow = d.getDay();
             const slots = getSlotsForDate(dk);
             const events = getEventsForDate(dk);
-            const placedStickers = getStickersForDate(dk);
 
             const taskSummary = activeChildIds.reduce(
               (acc, cid) => {
@@ -436,38 +441,23 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   )}
                 </button>
 
-                {/* Placed Stickers */}
-                {placedStickers.length > 0 && (
-                  <div className="flex items-center gap-1 flex-wrap">
-                    {placedStickers.slice(0, 3).map((ps) => {
-                      const st = stickerMap.get(ps.stickerId);
-                      if (!st) return null;
-                      return (
-                        <button
-                          key={ps.id}
-                          type="button"
-                          onClick={() => onOpenStickerPicker(ps.childId, dk)}
-                        >
-                          <img
-                            src={st.dataUrl}
-                            alt={st.name}
-                            className="w-8 h-8 object-contain"
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
                 {/* Special Events */}
                 {events.map((ev) => {
                   const meta = EVENT_CATEGORY_META[ev.category];
+                  const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                   return (
                     <div
                       key={ev.id}
-                      className={`px-2 py-1 rounded-lg border text-[11px] font-semibold leading-tight ${meta.chip}`}
+                      className={`px-2 py-1 rounded-lg border text-[11px] font-semibold leading-tight flex items-center gap-1.5 ${meta.chip}`}
                     >
-                      {ev.title}
+                      <span className="min-w-0 flex-1 truncate">{ev.title}</span>
+                      {st && (
+                        <img
+                          src={st.dataUrl}
+                          alt={st.name}
+                          className="w-5 h-5 object-contain shrink-0"
+                        />
+                      )}
                     </div>
                   );
                 })}
@@ -480,16 +470,26 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       selectedChildId === 'both' && slot.childId !== 'all'
                         ? childMap.get(slot.childId)?.name
                         : null;
+                    const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
                     return (
                       <div
                         key={slot.id}
-                        className={`p-1.5 rounded-lg border text-[11px] leading-snug ${meta.card}`}
+                        className={`p-1.5 rounded-lg border text-[11px] leading-snug flex items-center gap-1.5 ${meta.card}`}
                       >
-                        <div className="font-bold truncate">{slot.title}</div>
-                        <div className="opacity-75 text-[10px] flex items-center justify-between">
-                          <span>{slot.startTime}</span>
-                          {childLabel && <span>{childLabel}</span>}
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold truncate">{slot.title}</div>
+                          <div className="opacity-75 text-[10px] flex items-center justify-between">
+                            <span>{slot.startTime}</span>
+                            {childLabel && <span>{childLabel}</span>}
+                          </div>
                         </div>
+                        {st && (
+                          <img
+                            src={st.dataUrl}
+                            alt={st.name}
+                            className="w-6 h-6 object-contain shrink-0"
+                          />
+                        )}
                       </div>
                     );
                   })}
@@ -530,7 +530,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 const isSelected = dateKey === cursorDate;
                 const dayNum = parseDateKey(dateKey).getDate();
                 const events = getEventsForDate(dateKey);
-                const cellStickers = getStickersForDate(dateKey);
                 const specialTasksCount = data.tasks.filter(
                   (t) => t.date === dateKey && activeChildIds.includes(t.childId)
                 ).length;
@@ -560,36 +559,23 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                       )}
                     </div>
-                    {cellStickers.length > 0 && (
-                      <div className="flex items-center gap-0.5 mt-0.5 flex-wrap">
-                        {cellStickers.slice(0, 2).map((ps) => {
-                          const st = stickerMap.get(ps.stickerId);
-                          if (!st) return null;
-                          return (
-                            <img
-                              key={ps.id}
-                              src={st.dataUrl}
-                              alt={st.name}
-                              className="w-6 h-6 sm:w-7 sm:h-7 object-contain"
-                            />
-                          );
-                        })}
-                        {cellStickers.length > 2 && (
-                          <span className="text-[9px] text-slate-400 font-bold">
-                            +{cellStickers.length - 2}
-                          </span>
-                        )}
-                      </div>
-                    )}
                     <div className="mt-1 space-y-0.5 w-full overflow-hidden">
                       {events.slice(0, 2).map((ev) => {
                         const meta = EVENT_CATEGORY_META[ev.category];
+                        const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                         return (
                           <div
                             key={ev.id}
-                            className={`text-[10px] font-medium px-1 py-0.5 rounded truncate border ${meta.chip}`}
+                            className={`text-[10px] font-medium px-1 py-0.5 rounded border flex items-center gap-1 ${meta.chip}`}
                           >
-                            {ev.title}
+                            {st && (
+                              <img
+                                src={st.dataUrl}
+                                alt={st.name}
+                                className="w-3.5 h-3.5 object-contain shrink-0"
+                              />
+                            )}
+                            <span className="truncate flex-1">{ev.title}</span>
                           </div>
                         );
                       })}
@@ -612,45 +598,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <CalendarIcon className="w-4 h-4 text-indigo-500" />
                 {formatKoreanDate(cursorDate)}
               </h3>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenStickerPicker(pickerChildId, cursorDate)}
-                  className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-indigo-50 text-[11px] font-bold text-slate-600 inline-flex items-center gap-1"
-                >
-                  <Sticker className="w-3 h-3 text-indigo-500" /> 스티커
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('daily')}
-                  className="text-xs font-semibold text-indigo-600 hover:underline"
-                >
-                  일간 상세 →
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setMode('daily')}
+                className="text-xs font-semibold text-indigo-600 hover:underline"
+              >
+                일간 상세 →
+              </button>
             </div>
-
-            {getStickersForDate(cursorDate).length > 0 && (
-              <div className="flex items-center gap-2 flex-wrap p-2 rounded-xl bg-slate-50 border border-slate-100">
-                {getStickersForDate(cursorDate).map((ps) => {
-                  const st = stickerMap.get(ps.stickerId);
-                  if (!st) return null;
-                  return (
-                    <button
-                      key={ps.id}
-                      type="button"
-                      onClick={() => onOpenStickerPicker(ps.childId, cursorDate)}
-                    >
-                      <img
-                        src={st.dataUrl}
-                        alt={st.name}
-                        className="w-11 h-11 object-contain"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
 
             <div className="space-y-2">
               <div className="text-xs font-semibold text-slate-400">일정</div>
@@ -659,10 +614,23 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               ) : (
                 getEventsForDate(cursorDate).map((ev) => {
                   const meta = EVENT_CATEGORY_META[ev.category];
+                  const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                   return (
-                    <div key={ev.id} className={`p-2.5 rounded-xl border text-xs ${meta.chip}`}>
-                      <div className="font-bold">{ev.title}</div>
-                      {ev.memo && <div className="mt-0.5 opacity-80">{ev.memo}</div>}
+                    <div
+                      key={ev.id}
+                      className={`p-2.5 rounded-xl border text-xs flex items-center gap-2.5 ${meta.chip}`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold">{ev.title}</div>
+                        {ev.memo && <div className="mt-0.5 opacity-80">{ev.memo}</div>}
+                      </div>
+                      {st && (
+                        <img
+                          src={st.dataUrl}
+                          alt={st.name}
+                          className="w-9 h-9 object-contain shrink-0"
+                        />
+                      )}
                     </div>
                   );
                 })
@@ -674,17 +642,29 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               {getSlotsForDate(cursorDate).length === 0 ? (
                 <p className="text-xs text-slate-400">시간표 없음</p>
               ) : (
-                getSlotsForDate(cursorDate).map((slot) => (
-                  <div
-                    key={slot.id}
-                    className="flex items-center justify-between text-xs py-1 text-slate-700"
-                  >
-                    <span className="font-medium truncate">{slot.title}</span>
-                    <span className="text-slate-400 shrink-0">
-                      {slot.startTime}–{slot.endTime}
-                    </span>
-                  </div>
-                ))
+                getSlotsForDate(cursorDate).map((slot) => {
+                  const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
+                  return (
+                    <div
+                      key={slot.id}
+                      className="flex items-center justify-between gap-2 text-xs py-1 text-slate-700"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        {st && (
+                          <img
+                            src={st.dataUrl}
+                            alt={st.name}
+                            className="w-5 h-5 object-contain shrink-0"
+                          />
+                        )}
+                        <span className="font-medium truncate">{slot.title}</span>
+                      </div>
+                      <span className="text-slate-400 shrink-0">
+                        {slot.startTime}–{slot.endTime}
+                      </span>
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>

@@ -8,7 +8,6 @@ import {
   Repeat,
   Sparkles,
   Star,
-  Sticker,
 } from 'lucide-react';
 import {
   CHILD_COLOR_THEMES,
@@ -37,7 +36,6 @@ interface TodayDashboardProps {
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
   onOpenRewards: (childId: string) => void;
-  onOpenStickerPicker: (childId: string, dateKey: string) => void;
 }
 
 export const TodayDashboard: React.FC<TodayDashboardProps> = ({
@@ -48,7 +46,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
   onToggleRoutine,
   onToggleTask,
   onOpenRewards,
-  onOpenStickerPicker,
 }) => {
   const dow = getDayOfWeek(todayKey);
   const stickerMap = new Map(data.stickers.map((s) => [s.id, s]));
@@ -68,7 +65,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
             onToggleRoutine={onToggleRoutine}
             onToggleTask={onToggleTask}
             onOpenRewards={onOpenRewards}
-            onOpenStickerPicker={onOpenStickerPicker}
           />
         ))}
       </div>
@@ -104,9 +100,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     .sort((a, b) => a.cost - b.cost);
   const nextReward =
     activeRewards.find((r) => r.cost > points.availableBalance) || activeRewards[0];
-  const todayStickers = data.placedStickers.filter(
-    (p) => p.date === todayKey && (p.childId === child.id || p.childId === 'family')
-  );
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
@@ -153,45 +146,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
               style={{ width: `${progressPct}%` }}
             />
           </div>
-
-          {/* Today's stickers strip */}
-          <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
-              {todayStickers.length === 0 ? (
-                <span className="text-xs text-slate-400">
-                  오늘의 스티커를 붙여보세요
-                </span>
-              ) : (
-                todayStickers.map((ps) => {
-                  const st = stickerMap.get(ps.stickerId);
-                  if (!st) return null;
-                  return (
-                    <button
-                      key={ps.id}
-                      type="button"
-                      onClick={() => onOpenStickerPicker(child.id, todayKey)}
-                      className="p-0.5 rounded-xl hover:bg-slate-100 transition-transform active:scale-95"
-                      title={`${st.name} (눌러서 스티커 편집)`}
-                    >
-                      <img
-                        src={st.dataUrl}
-                        alt={st.name}
-                        className="w-11 h-11 object-contain"
-                      />
-                    </button>
-                  );
-                })
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenStickerPicker(child.id, todayKey)}
-              className="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-xs font-bold text-slate-600 inline-flex items-center gap-1 shrink-0"
-            >
-              <Sticker className="w-3.5 h-3.5 text-indigo-500" />
-              스티커 붙이기
-            </button>
-          </div>
         </div>
 
         {/* Checklist card */}
@@ -214,6 +168,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
             <div className="space-y-2">
               {daily.routines.map(({ template, completed }) => {
                 const cat = TASK_CATEGORY_META[template.category];
+                const st = template.stickerId
+                  ? stickerMap.get(template.stickerId)
+                  : undefined;
                 return (
                   <button
                     key={template.id}
@@ -258,6 +215,15 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         )}
                       </div>
                     </div>
+                    {st && (
+                      <img
+                        src={st.dataUrl}
+                        alt={st.name}
+                        className={`w-9 h-9 object-contain shrink-0 transition-opacity ${
+                          completed ? 'opacity-50' : ''
+                        }`}
+                      />
+                    )}
                     <span
                       className={`text-xs font-bold px-2 py-1 rounded-lg shrink-0 ${
                         completed
@@ -273,6 +239,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
 
               {daily.tasks.map((task) => {
                 const cat = TASK_CATEGORY_META[task.category];
+                const st = task.stickerId ? stickerMap.get(task.stickerId) : undefined;
                 return (
                   <button
                     key={task.id}
@@ -319,6 +286,15 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         )}
                       </div>
                     </div>
+                    {st && (
+                      <img
+                        src={st.dataUrl}
+                        alt={st.name}
+                        className={`w-9 h-9 object-contain shrink-0 transition-opacity ${
+                          task.completed ? 'opacity-50' : ''
+                        }`}
+                      />
+                    )}
                     <span
                       className={`text-xs font-bold px-2 py-1 rounded-lg shrink-0 ${
                         task.completed
@@ -363,10 +339,11 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                   slot.endTime,
                   now
                 );
+                const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
                 return (
                   <div
                     key={slot.id}
-                    className={`flex items-stretch gap-3 p-2.5 rounded-xl border transition-opacity ${
+                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-opacity ${
                       status === 'current'
                         ? `${meta.card} ring-2 ${theme.ring}`
                         : status === 'past'
@@ -374,7 +351,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                           : 'bg-white border-slate-200'
                     }`}
                   >
-                    <div className={`w-1 rounded-full shrink-0 ${meta.bar}`} />
+                    <div className={`w-1 self-stretch rounded-full shrink-0 ${meta.bar}`} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-slate-800 truncate">
@@ -403,6 +380,13 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         )}
                       </div>
                     </div>
+                    {st && (
+                      <img
+                        src={st.dataUrl}
+                        alt={st.name}
+                        className="w-10 h-10 object-contain shrink-0"
+                      />
+                    )}
                   </div>
                 );
               })}
@@ -475,12 +459,13 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
               {upcomingEvents.slice(0, 5).map((ev) => {
                 const meta = EVENT_CATEGORY_META[ev.category];
                 const isToday = isDateInRange(todayKey, ev.date, ev.endDate);
+                const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                 return (
                   <div
                     key={ev.id}
-                    className="flex items-start gap-2.5 p-2 rounded-xl bg-slate-50/70 border border-slate-100"
+                    className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50/70 border border-slate-100"
                   >
-                    <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${meta.dot}`} />
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-slate-800 truncate">
@@ -507,6 +492,13 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         {ev.memo && <span className="truncate">· {ev.memo}</span>}
                       </div>
                     </div>
+                    {st && (
+                      <img
+                        src={st.dataUrl}
+                        alt={st.name}
+                        className="w-9 h-9 object-contain shrink-0"
+                      />
+                    )}
                   </div>
                 );
               })}
@@ -528,7 +520,6 @@ interface ChildCompactColumnProps {
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
   onOpenRewards: (childId: string) => void;
-  onOpenStickerPicker: (childId: string, dateKey: string) => void;
 }
 
 const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
@@ -541,7 +532,6 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
   onToggleRoutine,
   onToggleTask,
   onOpenRewards,
-  onOpenStickerPicker,
 }) => {
   const theme = CHILD_COLOR_THEMES[child.color];
   const daily = getDailyItemsForChild(data, child.id, todayKey);
@@ -554,10 +544,6 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
       (s) => s.dayOfWeek === dow && (s.childId === 'all' || s.childId === child.id)
     )
     .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
-
-  const todayStickers = data.placedStickers.filter(
-    (p) => p.date === todayKey && (p.childId === child.id || p.childId === 'family')
-  );
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4 flex flex-col gap-3">
@@ -574,47 +560,14 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onOpenStickerPicker(child.id, todayKey)}
-            className="p-1.5 rounded-xl border border-slate-200 hover:bg-indigo-50 text-indigo-600"
-            title="오늘 스티커 붙이기"
-          >
-            <Sticker className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenRewards(child.id)}
-            className={`px-2.5 py-1 rounded-xl text-xs font-bold border ${theme.badge}`}
-          >
-            ★ {points.availableBalance}P
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => onOpenRewards(child.id)}
+          className={`px-2.5 py-1 rounded-xl text-xs font-bold border ${theme.badge}`}
+        >
+          ★ {points.availableBalance}P
+        </button>
       </div>
-
-      {todayStickers.length > 0 && (
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {todayStickers.map((ps) => {
-            const st = stickerMap.get(ps.stickerId);
-            if (!st) return null;
-            return (
-              <button
-                key={ps.id}
-                type="button"
-                onClick={() => onOpenStickerPicker(child.id, todayKey)}
-                className="p-0.5 rounded-lg hover:bg-slate-100"
-              >
-                <img
-                  src={st.dataUrl}
-                  alt={st.name}
-                  className="w-10 h-10 object-contain"
-                />
-              </button>
-            );
-          })}
-        </div>
-      )}
 
       {/* Progress Bar */}
       <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -630,62 +583,82 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
         {daily.totalCount === 0 && (
           <p className="text-xs text-slate-400 py-2">등록된 할 일이 없습니다.</p>
         )}
-        {daily.routines.map(({ template, completed }) => (
-          <button
-            key={template.id}
-            type="button"
-            onClick={() => onToggleRoutine(child.id, todayKey, template)}
-            className={`w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-xl border text-sm transition-colors ${
-              completed
-                ? 'bg-slate-50 border-slate-100 text-slate-400'
-                : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
-            }`}
-          >
-            <span
-              className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
+        {daily.routines.map(({ template, completed }) => {
+          const st = template.stickerId ? stickerMap.get(template.stickerId) : undefined;
+          return (
+            <button
+              key={template.id}
+              type="button"
+              onClick={() => onToggleRoutine(child.id, todayKey, template)}
+              className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-xl border text-sm transition-colors ${
                 completed
-                  ? `${theme.bg} border-transparent text-white`
-                  : 'border-slate-300'
+                  ? 'bg-slate-50 border-slate-100 text-slate-400'
+                  : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
               }`}
             >
-              {completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-            </span>
-            <span className={`flex-1 truncate ${completed ? 'line-through' : 'font-medium'}`}>
-              {template.title}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-400 shrink-0">
-              +{template.points}P
-            </span>
-          </button>
-        ))}
-        {daily.tasks.map((task) => (
-          <button
-            key={task.id}
-            type="button"
-            onClick={() => onToggleTask(task.id)}
-            className={`w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-xl border text-sm transition-colors ${
-              task.completed
-                ? 'bg-slate-50 border-slate-100 text-slate-400'
-                : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
-            }`}
-          >
-            <span
-              className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
+              <span
+                className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
+                  completed
+                    ? `${theme.bg} border-transparent text-white`
+                    : 'border-slate-300'
+                }`}
+              >
+                {completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+              </span>
+              <span className={`flex-1 truncate ${completed ? 'line-through' : 'font-medium'}`}>
+                {template.title}
+              </span>
+              {st && (
+                <img
+                  src={st.dataUrl}
+                  alt={st.name}
+                  className={`w-7 h-7 object-contain shrink-0 ${completed ? 'opacity-50' : ''}`}
+                />
+              )}
+              <span className="text-[11px] font-semibold text-slate-400 shrink-0">
+                +{template.points}P
+              </span>
+            </button>
+          );
+        })}
+        {daily.tasks.map((task) => {
+          const st = task.stickerId ? stickerMap.get(task.stickerId) : undefined;
+          return (
+            <button
+              key={task.id}
+              type="button"
+              onClick={() => onToggleTask(task.id)}
+              className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-xl border text-sm transition-colors ${
                 task.completed
-                  ? `${theme.bg} border-transparent text-white`
-                  : 'border-slate-300'
+                  ? 'bg-slate-50 border-slate-100 text-slate-400'
+                  : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
               }`}
             >
-              {task.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-            </span>
-            <span className={`flex-1 truncate ${task.completed ? 'line-through' : 'font-medium'}`}>
-              {task.title}
-            </span>
-            <span className="text-[11px] font-semibold text-indigo-500 shrink-0">
-              +{task.points}P
-            </span>
-          </button>
-        ))}
+              <span
+                className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
+                  task.completed
+                    ? `${theme.bg} border-transparent text-white`
+                    : 'border-slate-300'
+                }`}
+              >
+                {task.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+              </span>
+              <span className={`flex-1 truncate ${task.completed ? 'line-through' : 'font-medium'}`}>
+                {task.title}
+              </span>
+              {st && (
+                <img
+                  src={st.dataUrl}
+                  alt={st.name}
+                  className={`w-7 h-7 object-contain shrink-0 ${task.completed ? 'opacity-50' : ''}`}
+                />
+              )}
+              <span className="text-[11px] font-semibold text-indigo-500 shrink-0">
+                +{task.points}P
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Today's Timetable Compact */}
@@ -703,6 +676,7 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
               slot.endTime,
               now
             );
+            const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
             return (
               <div
                 key={slot.id}
@@ -714,9 +688,16 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
                       : 'bg-white border-slate-200 text-slate-700'
                 }`}
               >
-                <span className="truncate">
+                <span className="truncate flex-1">
                   {slot.startTime} {slot.title}
                 </span>
+                {st && (
+                  <img
+                    src={st.dataUrl}
+                    alt={st.name}
+                    className="w-6 h-6 object-contain shrink-0"
+                  />
+                )}
                 {status === 'current' && (
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500 text-white shrink-0">
                     진행중

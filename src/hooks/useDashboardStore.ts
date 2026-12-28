@@ -545,6 +545,18 @@ export function useDashboardStore() {
           ...prev,
           stickers: prev.stickers.filter((s) => s.id !== stickerId),
           placedStickers: remainingPlaced,
+          routines: prev.routines.map((r) =>
+            r.stickerId === stickerId ? { ...r, stickerId: undefined, updatedAt: nowIso } : r
+          ),
+          tasks: prev.tasks.map((t) =>
+            t.stickerId === stickerId ? { ...t, stickerId: undefined, updatedAt: nowIso } : t
+          ),
+          timetable: prev.timetable.map((s) =>
+            s.stickerId === stickerId ? { ...s, stickerId: undefined, updatedAt: nowIso } : s
+          ),
+          events: prev.events.map((e) =>
+            e.stickerId === stickerId ? { ...e, stickerId: undefined, updatedAt: nowIso } : e
+          ),
           deletedIds: nextDeleted,
         };
       });

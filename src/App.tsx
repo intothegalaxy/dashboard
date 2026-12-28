@@ -21,7 +21,6 @@ import { TimetableView } from './components/TimetableView';
 import { RewardsView } from './components/RewardsView';
 import { PinModal } from './components/PinModal';
 import { ParentPanel } from './components/ParentPanel';
-import { StickerPickerModal } from './components/StickerPickerModal';
 import { decodeSetupCode } from './services/gistSync';
 
 type MainTab = 'today' | 'schedule' | 'timetable' | 'rewards';
@@ -53,10 +52,6 @@ export default function App() {
   const [parentMode, setParentMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pendingSetupCode, setPendingSetupCode] = useState<string | null>(null);
-  const [stickerPickerTarget, setStickerPickerTarget] = useState<{
-    childId: string;
-    dateKey: string;
-  } | null>(null);
 
   // Live clock & automatic midnight rollover for SM-T380 always-on display
   useEffect(() => {
@@ -147,13 +142,16 @@ export default function App() {
         onManualSync={store.manualSync}
         onApplySyncConfig={store.applySyncConfig}
         onAddTask={store.addTask}
+        onUpdateTask={store.updateTask}
         onDeleteTask={store.deleteTask}
         onAddRoutine={store.addRoutine}
         onUpdateRoutine={store.updateRoutine}
         onDeleteRoutine={store.deleteRoutine}
         onAddTimetableSlot={store.addTimetableSlot}
+        onUpdateTimetableSlot={store.updateTimetableSlot}
         onDeleteTimetableSlot={store.deleteTimetableSlot}
         onAddEvent={store.addEvent}
+        onUpdateEvent={store.updateEvent}
         onDeleteEvent={store.deleteEvent}
         onAddReward={store.addReward}
         onDeleteReward={store.deleteReward}
@@ -341,9 +339,6 @@ export default function App() {
               setSelectedChildId(childId);
               setActiveTab('rewards');
             }}
-            onOpenStickerPicker={(childId, dateKey) =>
-              setStickerPickerTarget({ childId, dateKey })
-            }
           />
         )}
 
@@ -354,9 +349,6 @@ export default function App() {
             selectedChildId={selectedChildId}
             onToggleRoutine={store.toggleRoutine}
             onToggleTask={store.toggleTask}
-            onOpenStickerPicker={(childId, dateKey) =>
-              setStickerPickerTarget({ childId, dateKey })
-            }
           />
         )}
 
@@ -400,33 +392,6 @@ export default function App() {
           })}
         </div>
       </nav>
-
-      {/* Sticker Picker Modal */}
-      {stickerPickerTarget && (
-        <StickerPickerModal
-          title={`${
-            data.children.find((c) => c.id === stickerPickerTarget.childId)?.name ||
-            '가족'
-          } 스티커 붙이기`}
-          dateKey={stickerPickerTarget.dateKey}
-          folders={data.stickerFolders}
-          stickers={data.stickers}
-          placedOnDate={data.placedStickers.filter(
-            (p) =>
-              p.date === stickerPickerTarget.dateKey &&
-              p.childId === stickerPickerTarget.childId
-          )}
-          onPlace={(stickerId) =>
-            store.placeSticker(
-              stickerPickerTarget.childId,
-              stickerPickerTarget.dateKey,
-              stickerId
-            )
-          }
-          onRemovePlaced={store.removePlacedSticker}
-          onClose={() => setStickerPickerTarget(null)}
-        />
-      )}
 
       {/* Parent PIN Modal */}
       {showPinModal && (

@@ -1,36 +1,25 @@
 import React, { useState } from 'react';
-import { ImagePlus, Sticker, X } from 'lucide-react';
-import {
-  CustomSticker,
-  PlacedSticker,
-  StickerFolder,
-} from '../types/dashboard';
-import { formatKoreanDate } from '../utils/date';
+import { ImagePlus, Sticker, Trash2, X } from 'lucide-react';
+import { CustomSticker, StickerFolder } from '../types/dashboard';
 
 interface StickerPickerModalProps {
   title: string;
-  dateKey: string;
   folders: StickerFolder[];
   stickers: CustomSticker[];
-  placedOnDate: PlacedSticker[];
-  onPlace: (stickerId: string) => void;
-  onRemovePlaced: (placedId: string) => void;
+  selectedStickerId?: string;
+  onSelect: (stickerId: string | undefined) => void;
   onClose: () => void;
 }
 
 export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
   title,
-  dateKey,
   folders,
   stickers,
-  placedOnDate,
-  onPlace,
-  onRemovePlaced,
+  selectedStickerId,
+  onSelect,
   onClose,
 }) => {
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
-  const stickerMap = new Map(stickers.map((s) => [s.id, s]));
-
   const hasUncategorized = stickers.some((s) => !s.folderId);
   const filteredStickers = stickers.filter((s) => {
     if (selectedFolder === 'all') return true;
@@ -54,7 +43,7 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
               {title}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              {formatKoreanDate(dateKey)} · 눌러서 바로 붙이거나 떼어낼 수 있어요
+              일정 옆에 조화롭게 표시할 스티커를 골라주세요
             </p>
           </div>
           <button
@@ -67,37 +56,18 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
           </button>
         </div>
 
-        {/* Currently placed stickers on this date */}
-        {placedOnDate.length > 0 && (
-          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-            <div className="text-[11px] font-bold text-slate-500">
-              붙어있는 스티커 ({placedOnDate.length}) — 눌러서 떼기
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {placedOnDate.map((placed) => {
-                const st = stickerMap.get(placed.stickerId);
-                if (!st) return null;
-                return (
-                  <button
-                    key={placed.id}
-                    type="button"
-                    onClick={() => onRemovePlaced(placed.id)}
-                    className="relative group p-1 rounded-xl bg-white border border-slate-200 hover:border-rose-300"
-                    title="눌러서 떼기"
-                  >
-                    <img
-                      src={st.dataUrl}
-                      alt={st.name}
-                      className="w-12 h-12 object-contain"
-                    />
-                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white flex items-center justify-center shadow">
-                      <X className="w-3 h-3" />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        {/* Clear current sticker */}
+        {selectedStickerId && (
+          <button
+            type="button"
+            onClick={() => {
+              onSelect(undefined);
+              onClose();
+            }}
+            className="w-full py-2 px-3 rounded-xl border border-rose-200 bg-rose-50/70 text-rose-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-rose-100/70"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> 스티커 빼기 (없음으로 설정)
+          </button>
         )}
 
         {/* Folder tabs */}
@@ -155,11 +125,11 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
             <div className="py-10 px-4 text-center space-y-2 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
               <ImagePlus className="w-8 h-8 text-slate-400 mx-auto" />
               <div className="text-sm font-bold text-slate-700">
-                아직 업로드한 스티커가 없어요
+                먼저 스티커 탭에서 이미지를 올려주세요
               </div>
               <p className="text-xs text-slate-500 leading-relaxed">
-                우측 상단 <b>부모 모드 → 스티커</b> 탭에서 폴더(만화·영화 등)를
-                만들고 이미지를 올리면 자동으로 정적 스티커로 변환됩니다!
+                부모 모드 상단의 <b>스티커</b> 탭에서 폴더를 만들고 이미지를
+                업로드하면 여기서 바로 선택할 수 있어요.
               </p>
             </div>
           ) : filteredStickers.length === 0 ? (
@@ -168,24 +138,34 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
             </p>
           ) : (
             <div className="grid grid-cols-4 gap-2.5">
-              {filteredStickers.map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => onPlace(st.id)}
-                  className="p-2 rounded-2xl border border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/40 active:scale-95 transition-all flex flex-col items-center gap-1"
-                >
-                  <img
-                    src={st.dataUrl}
-                    alt={st.name}
-                    className="w-14 h-14 object-contain pointer-events-none select-none"
-                    loading="lazy"
-                  />
-                  <span className="text-[10px] text-slate-500 truncate w-full text-center">
-                    {st.name}
-                  </span>
-                </button>
-              ))}
+              {filteredStickers.map((st) => {
+                const isSelected = st.id === selectedStickerId;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      onSelect(st.id);
+                      onClose();
+                    }}
+                    className={`p-2 rounded-2xl border transition-all flex flex-col items-center gap-1 active:scale-95 ${
+                      isSelected
+                        ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-300'
+                        : 'border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/40'
+                    }`}
+                  >
+                    <img
+                      src={st.dataUrl}
+                      alt={st.name}
+                      className="w-14 h-14 object-contain pointer-events-none select-none"
+                      loading="lazy"
+                    />
+                    <span className="text-[10px] text-slate-500 truncate w-full text-center">
+                      {st.name}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
