@@ -1,20 +1,16 @@
 import React, { useState } from 'react';
 import {
-  AlertTriangle,
   ArrowLeft,
   Calendar,
   Check,
-  Clock,
   Cloud,
   Copy,
   Download,
   FolderPlus,
   Gift,
   ImagePlus,
-  ListTodo,
   Pencil,
   Plus,
-  Printer,
   RefreshCw,
   Settings,
   Smartphone,
@@ -28,24 +24,14 @@ import {
   ChildColorKey,
   ChildProfile,
   DashboardData,
-  EVENT_CATEGORY_META,
-  EventCategory,
   GistSyncConfig,
-  ITEM_COLOR_KEYS,
-  ITEM_COLOR_THEMES,
-  ItemColorKey,
   RewardItem,
   RoutineTemplate,
   SyncStatus,
-  TASK_CATEGORY_META,
-  TIMETABLE_CATEGORY_META,
-  TaskCategory,
-  TimetableCategory,
   TimetableSlot,
   TodoTask,
   CalendarEvent,
 } from '../types/dashboard';
-import { DAY_LABELS, WEEK_ORDER_MON_FIRST, timeToMinutes } from '../utils/date';
 import {
   DEFAULT_GIST_FILENAME,
   createSecretGist,
@@ -58,11 +44,10 @@ import {
   convertFileToStaticSticker,
   estimateStickerBytes,
 } from '../utils/stickerConverter';
-import { TimetableView } from './TimetableView';
-import { ScheduleView } from './ScheduleView';
 import { ChildAvatar } from './ChildAvatar';
+import { ParentScheduleManager } from './ParentScheduleManager';
 
-type AdminTab = 'tasks' | 'timetable' | 'events' | 'rewards' | 'stickers' | 'settings';
+type AdminTab = 'schedule' | 'rewards' | 'stickers' | 'settings';
 
 interface ParentPanelProps {
   data: DashboardData;
@@ -109,168 +94,7 @@ interface ParentPanelProps {
 
 export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   const { data, todayKey, onExit } = props;
-  const [tab, setTab] = useState<AdminTab>('tasks');
-
-  // --- Tasks & Routines form state ---
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [taskChild, setTaskChild] = useState(data.children[0]?.id || 'child_1');
-  const [taskDate, setTaskDate] = useState(todayKey);
-  const [taskTitle, setTaskTitle] = useState('');
-  const [taskCat, setTaskCat] = useState<TaskCategory>('study');
-  const [taskPoints, setTaskPoints] = useState(15);
-  const [taskTime, setTaskTime] = useState('');
-  const [taskColor, setTaskColor] = useState<ItemColorKey | undefined>(undefined);
-
-  const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
-  const [rtChild, setRtChild] = useState<string>('all');
-  const [rtTitle, setRtTitle] = useState('');
-  const [rtCat, setRtCat] = useState<TaskCategory>('habit');
-  const [rtPoints, setRtPoints] = useState(10);
-  const [rtDays, setRtDays] = useState<number[]>([1, 2, 3, 4, 5]);
-  const [rtTime, setRtTime] = useState('');
-  const [rtColor, setRtColor] = useState<ItemColorKey | undefined>(undefined);
-
-  // --- Timetable form state ---
-  const [editingTimetableId, setEditingTimetableId] = useState<string | null>(null);
-  const [ttBatchEdit, setTtBatchEdit] = useState(false);
-  const [ttChild, setTtChild] = useState<string>(data.children[0]?.id || 'child_1');
-  const [ttDays, setTtDays] = useState<number[]>([1, 3, 5]);
-  const [ttStart, setTtStart] = useState('15:00');
-  const [ttEnd, setTtEnd] = useState('16:30');
-  const [ttTitle, setTtTitle] = useState('');
-  const [ttLocation, setTtLocation] = useState('');
-  const [ttCat, setTtCat] = useState<TimetableCategory>('academy');
-  const [ttColor, setTtColor] = useState<ItemColorKey | undefined>(undefined);
-  const [ttFilterChild, setTtFilterChild] = useState<string>('all');
-
-  // --- Event form state ---
-  const [editingEventId, setEditingEventId] = useState<string | null>(null);
-  const [evPreviewChild, setEvPreviewChild] = useState<string>('all');
-  const [evScope, setEvScope] = useState<string>('family');
-  const [evTitle, setEvTitle] = useState('');
-  const [evDate, setEvDate] = useState(todayKey);
-  const [evEndDate, setEvEndDate] = useState('');
-  const [evStart, setEvStart] = useState('');
-  const [evEnd, setEvEnd] = useState('');
-  const [evCat, setEvCat] = useState<EventCategory>('family');
-  const [evMemo, setEvMemo] = useState('');
-  const [evColor, setEvColor] = useState<ItemColorKey | undefined>(undefined);
-
-  const resetTaskForm = () => {
-    setEditingTaskId(null);
-    setTaskTitle('');
-    setTaskTime('');
-    setTaskColor(undefined);
-  };
-
-  const resetRoutineForm = () => {
-    setEditingRoutineId(null);
-    setRtTitle('');
-    setRtTime('');
-    setRtColor(undefined);
-  };
-
-  const resetTimetableForm = () => {
-    setEditingTimetableId(null);
-    setTtBatchEdit(false);
-    setTtTitle('');
-    setTtLocation('');
-    setTtColor(undefined);
-  };
-
-  // Sibling timetable slots with same childId + original title (for batch editing)
-  const editingTimetableOrig = editingTimetableId
-    ? data.timetable.find((s) => s.id === editingTimetableId)
-    : undefined;
-  const matchingSiblingSlots = editingTimetableOrig
-    ? data.timetable
-        .filter(
-          (s) =>
-            s.childId === editingTimetableOrig.childId &&
-            s.title === editingTimetableOrig.title
-        )
-        .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
-    : [];
-
-  // Live timetable overlap detection
-  const ttStartMin = timeToMinutes(ttStart);
-  const ttEndMin = timeToMinutes(ttEnd);
-  const ttInvalidRange = ttStartMin >= ttEndMin;
-  const ttTargetDays =
-    editingTimetableId && ttBatchEdit && matchingSiblingSlots.length > 1
-      ? matchingSiblingSlots.map((s) => s.dayOfWeek)
-      : ttDays;
-  const ttIgnoredIds = new Set(
-    editingTimetableId
-      ? ttBatchEdit && matchingSiblingSlots.length > 1
-        ? matchingSiblingSlots.map((s) => s.id)
-        : [editingTimetableId]
-      : []
-  );
-  const timetableConflicts = ttInvalidRange
-    ? []
-    : data.timetable.filter((slot) => {
-        if (ttIgnoredIds.has(slot.id)) return false;
-        if (!ttTargetDays.includes(slot.dayOfWeek)) return false;
-        const childOverlaps =
-          ttChild === 'all' || slot.childId === 'all' || slot.childId === ttChild;
-        if (!childOverlaps) return false;
-        const sMin = timeToMinutes(slot.startTime);
-        const eMin = timeToMinutes(slot.endTime);
-        return ttStartMin < eMin && ttEndMin > sMin;
-      });
-
-  const resetEventForm = () => {
-    setEditingEventId(null);
-    setEvTitle('');
-    setEvMemo('');
-    setEvEndDate('');
-    setEvStart('');
-    setEvEnd('');
-    setEvColor(undefined);
-  };
-
-  const renderColorPicker = (
-    selected: ItemColorKey | undefined,
-    onSelect: (c: ItemColorKey | undefined) => void
-  ) => (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold text-slate-500">
-          카드 색상 (10가지)
-        </span>
-        {selected && (
-          <button
-            type="button"
-            onClick={() => onSelect(undefined)}
-            className="text-[11px] font-semibold text-slate-400 hover:text-slate-600"
-          >
-            기본색으로
-          </button>
-        )}
-      </div>
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {ITEM_COLOR_KEYS.map((ck) => {
-          const theme = ITEM_COLOR_THEMES[ck];
-          const active = selected === ck;
-          return (
-            <button
-              key={ck}
-              type="button"
-              onClick={() => onSelect(active ? undefined : ck)}
-              title={theme.label}
-              aria-label={theme.label}
-              className={`w-6 h-6 rounded-full ${theme.swatch} transition-transform ${
-                active
-                  ? 'ring-2 ring-offset-2 ring-slate-900 scale-110'
-                  : 'opacity-80 hover:opacity-100'
-              }`}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
+  const [tab, setTab] = useState<AdminTab>('schedule');
 
   // --- Rewards & Points form state ---
   const [ptChild, setPtChild] = useState(data.children[0]?.id || 'child_1');
@@ -295,7 +119,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   const [isDraggingSticker, setIsDraggingSticker] = useState(false);
 
   // --- Sticker folder state ---
-  const [selectedFolderFilter, setSelectedFolderFilter] = useState<string>('all'); // 'all' | 'uncategorized' | folderId
+  const [selectedFolderFilter, setSelectedFolderFilter] = useState<string>('all');
   const [uploadFolderId, setUploadFolderId] = useState<string>('');
   const [newFolderName, setNewFolderName] = useState('');
   const [newFolderEmoji, setNewFolderEmoji] = useState('📁');
@@ -306,6 +130,11 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
     selectedFolderFilter !== 'all' && selectedFolderFilter !== 'uncategorized'
       ? selectedFolderFilter
       : uploadFolderId || undefined;
+
+  const showNotice = (msg: string) => {
+    setNotice(msg);
+    window.setTimeout(() => setNotice(null), 3500);
+  };
 
   const handleStickerFiles = async (files: FileList | File[]) => {
     const fileArr = Array.from(files).filter((f) => f.type.startsWith('image/'));
@@ -342,17 +171,9 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
     }
   };
 
-  const showNotice = (msg: string) => {
-    setNotice(msg);
-    window.setTimeout(() => setNotice(null), 3500);
-  };
-
   const pendingRequests = data.pointLogs.filter(
     (l) => l.type === 'redeem' && l.status === 'pending'
   );
-
-  const toggleDayInList = (list: number[], day: number) =>
-    list.includes(day) ? list.filter((d) => d !== day) : [...list, day];
 
   const handleCreateGist = async () => {
     if (!tokenInput.trim()) {
@@ -476,25 +297,19 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   };
 
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'tasks', label: '할 일·루틴', icon: <ListTodo className="w-4 h-4" /> },
-    { id: 'timetable', label: '시간표', icon: <Clock className="w-4 h-4" /> },
-    { id: 'events', label: '일정', icon: <Calendar className="w-4 h-4" /> },
+    { id: 'schedule', label: '스케줄 관리', icon: <Calendar className="w-4 h-4" /> },
     {
       id: 'rewards',
       label: '포인트·보상',
       icon: <Gift className="w-4 h-4" />,
       badge: pendingRequests.length || undefined,
     },
-    {
-      id: 'stickers',
-      label: '스티커',
-      icon: <Sticker className="w-4 h-4" />,
-    },
+    { id: 'stickers', label: '스티커', icon: <Sticker className="w-4 h-4" /> },
     { id: 'settings', label: '설정·동기화', icon: <Settings className="w-4 h-4" /> },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-10">
+    <div className="min-h-screen bg-slate-50 pb-10 overflow-x-hidden">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-slate-900 text-white safe-top shadow no-print">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
@@ -523,7 +338,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
           )}
         </div>
 
-        {/* Sub-tab bar */}
+        {/* Sub-tab bar (4 simplified tabs) */}
         <div className="max-w-5xl mx-auto px-4 pb-2 flex gap-1.5 overflow-x-auto">
           {tabs.map((t) => (
             <button
@@ -558,1216 +373,33 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
       )}
 
       <main className="max-w-5xl mx-auto px-4 pt-4 space-y-5">
-        {/* ================= TAB 1: TASKS & ROUTINES ================= */}
-        {tab === 'tasks' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Add / Edit One-off Task */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-800">
-                  {editingTaskId ? '할 일 수정' : '특정 날짜 할 일 추가'}
-                </h2>
-                {editingTaskId && (
-                  <button
-                    type="button"
-                    onClick={resetTaskForm}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-700"
-                  >
-                    수정 취소
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={taskChild}
-                  onChange={(e) => setTaskChild(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                >
-                  {data.children.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="date"
-                  value={taskDate}
-                  onChange={(e) => setTaskDate(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                />
-              </div>
-              <input
-                type="text"
-                placeholder="할 일 내용 (예: 국어 숙제 3쪽 풀기)"
-                value={taskTitle}
-                onChange={(e) => setTaskTitle(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
-              <div className="grid grid-cols-3 gap-2">
-                <select
-                  value={taskCat}
-                  onChange={(e) => setTaskCat(e.target.value as TaskCategory)}
-                  className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs"
-                >
-                  {Object.entries(TASK_CATEGORY_META).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={0}
-                  step={5}
-                  value={taskPoints}
-                  onChange={(e) => setTaskPoints(Number(e.target.value))}
-                  className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs"
-                  placeholder="포인트"
-                />
-                <div className="relative">
-                  <input
-                    type="time"
-                    value={/^\d{2}:\d{2}$/.test(taskTime) ? taskTime : ''}
-                    onChange={(e) => setTaskTime(e.target.value)}
-                    title="시작 시간 (선택)"
-                    aria-label="시작 시간"
-                    className="w-full rounded-xl border border-slate-200 px-2 py-2 text-xs"
-                  />
-                  {taskTime && (
-                    <button
-                      type="button"
-                      onClick={() => setTaskTime('')}
-                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                      title="시간 지우기"
-                    >
-                      <X className="w-2.5 h-2.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-              {renderColorPicker(taskColor, setTaskColor)}
-              <div className="flex gap-2">
-                {editingTaskId && (
-                  <button
-                    type="button"
-                    onClick={resetTaskForm}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-bold"
-                  >
-                    취소
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!taskTitle.trim()) return;
-                    if (editingTaskId) {
-                      const orig = data.tasks.find((t) => t.id === editingTaskId);
-                      if (orig) {
-                        props.onUpdateTask({
-                          ...orig,
-                          childId: taskChild,
-                          date: taskDate,
-                          title: taskTitle.trim(),
-                          category: taskCat,
-                          points: taskPoints,
-                          timeHint: taskTime.trim() || undefined,
-                          color: taskColor,
-                        });
-                        showNotice('할 일이 수정되었습니다.');
-                      }
-                      resetTaskForm();
-                    } else {
-                      props.onAddTask({
-                        childId: taskChild,
-                        date: taskDate,
-                        title: taskTitle.trim(),
-                        category: taskCat,
-                        points: taskPoints,
-                        timeHint: taskTime.trim() || undefined,
-                        color: taskColor,
-                      });
-                      resetTaskForm();
-                      showNotice('할 일이 추가되었습니다.');
-                    }
-                  }}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 hover:bg-indigo-700"
-                >
-                  {editingTaskId ? (
-                    <>
-                      <Check className="w-4 h-4" /> 할 일 수정 저장
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4" /> 할 일 추가
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Recent one-off tasks list */}
-              <div className="pt-3 border-t border-slate-100 space-y-1.5 max-h-72 overflow-y-auto">
-                <div className="text-xs font-bold text-slate-400">
-                  등록된 할 일 ({data.tasks.length})
-                </div>
-                {data.tasks
-                  .slice()
-                  .sort((a, b) => b.date.localeCompare(a.date))
-                  .map((t) => {
-                    const child = data.children.find((c) => c.id === t.childId);
-                    const colorStyle = t.color ? ITEM_COLOR_THEMES[t.color] : undefined;
-                    const isEditing = editingTaskId === t.id;
-                    return (
-                      <div
-                        key={t.id}
-                        className={`flex items-center justify-between gap-2 p-2 rounded-xl border text-xs ${
-                          isEditing
-                            ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
-                            : colorStyle
-                              ? colorStyle.card
-                              : 'bg-slate-50 border-slate-100'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="font-semibold text-slate-800 truncate flex items-center gap-1.5">
-                            <ChildAvatar child={child} size="xs" />
-                            <span className="truncate">{t.title}</span>
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {t.date}
-                            {t.timeHint ? ` · ${t.timeHint}` : ''} · +{t.points}P{' '}
-                            {t.completed ? '· 완료됨' : ''}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-0.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingTaskId(t.id);
-                              setTaskChild(t.childId);
-                              setTaskDate(t.date);
-                              setTaskTitle(t.title);
-                              setTaskCat(t.category);
-                              setTaskPoints(t.points);
-                              setTaskTime(t.timeHint || '');
-                              setTaskColor(t.color);
-                            }}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"
-                            title="수정"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (editingTaskId === t.id) resetTaskForm();
-                              props.onDeleteTask(t.id);
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-rose-600"
-                            title="삭제"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </section>
-
-            {/* Daily Routine Templates */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-800">
-                  {editingRoutineId ? '반복 루틴 수정' : '반복 루틴 추가 (자동 반복)'}
-                </h2>
-                {editingRoutineId && (
-                  <button
-                    type="button"
-                    onClick={resetRoutineForm}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-700"
-                  >
-                    수정 취소
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={rtChild}
-                  onChange={(e) => setRtChild(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                >
-                  <option value="all">👨‍👩‍👧‍👦 아이 둘 다 공통</option>
-                  {data.children.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={rtCat}
-                  onChange={(e) => setRtCat(e.target.value as TaskCategory)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                >
-                  {Object.entries(TASK_CATEGORY_META).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <input
-                type="text"
-                placeholder="반복 루틴 이름 (예: 하루 30분 독서)"
-                value={rtTitle}
-                onChange={(e) => setRtTitle(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  step={5}
-                  value={rtPoints}
-                  onChange={(e) => setRtPoints(Number(e.target.value))}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  placeholder="포인트"
-                />
-                <input
-                  type="text"
-                  value={rtTime}
-                  onChange={(e) => setRtTime(e.target.value)}
-                  placeholder="추천 시간 (예: 20:30)"
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs text-slate-500">반복 요일 (비우면 매일)</span>
-                  <button
-                    type="button"
-                    onClick={() => setRtDays([])}
-                    className="text-[11px] font-semibold text-indigo-600"
-                  >
-                    매일 선택
-                  </button>
-                </div>
-                <div className="grid grid-cols-7 gap-1">
-                  {WEEK_ORDER_MON_FIRST.map((d) => {
-                    const active = rtDays.includes(d);
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setRtDays((prev) => toggleDayInList(prev, d))}
-                        className={`py-1.5 rounded-lg text-xs font-bold border ${
-                          active
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white text-slate-600 border-slate-200'
-                        }`}
-                      >
-                        {DAY_LABELS[d]}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              {renderColorPicker(rtColor, setRtColor)}
-              <div className="flex gap-2">
-                {editingRoutineId && (
-                  <button
-                    type="button"
-                    onClick={resetRoutineForm}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-bold"
-                  >
-                    취소
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!rtTitle.trim()) return;
-                    if (editingRoutineId) {
-                      const orig = data.routines.find((r) => r.id === editingRoutineId);
-                      if (orig) {
-                        props.onUpdateRoutine({
-                          ...orig,
-                          childId: rtChild,
-                          title: rtTitle.trim(),
-                          category: rtCat,
-                          points: rtPoints,
-                          daysOfWeek: rtDays,
-                          timeHint: rtTime.trim() || undefined,
-                          color: rtColor,
-                        });
-                        showNotice('반복 루틴이 수정되었습니다.');
-                      }
-                      resetRoutineForm();
-                    } else {
-                      props.onAddRoutine({
-                        childId: rtChild,
-                        title: rtTitle.trim(),
-                        category: rtCat,
-                        points: rtPoints,
-                        daysOfWeek: rtDays,
-                        timeHint: rtTime.trim() || undefined,
-                        color: rtColor,
-                        active: true,
-                      });
-                      resetRoutineForm();
-                      showNotice('반복 루틴이 추가되었습니다.');
-                    }
-                  }}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
-                >
-                  {editingRoutineId ? (
-                    <>
-                      <Check className="w-4 h-4" /> 루틴 수정 저장
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4" /> 반복 루틴 추가
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 space-y-1.5 max-h-72 overflow-y-auto">
-                <div className="text-xs font-bold text-slate-400">
-                  등록된 루틴 ({data.routines.length})
-                </div>
-                {data.routines.map((r) => {
-                  const owner =
-                    r.childId === 'all'
-                      ? '공통'
-                      : data.children.find((c) => c.id === r.childId)?.name;
-                  const daysStr =
-                    r.daysOfWeek.length === 0
-                      ? '매일'
-                      : r.daysOfWeek.map((d) => DAY_LABELS[d]).join('·');
-                  const colorStyle = r.color ? ITEM_COLOR_THEMES[r.color] : undefined;
-                  const isEditing = editingRoutineId === r.id;
-                  return (
-                    <div
-                      key={r.id}
-                      className={`flex items-center justify-between gap-2 p-2 rounded-xl border text-xs transition-opacity ${
-                        !r.active ? 'opacity-60' : ''
-                      } ${
-                        isEditing
-                          ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
-                          : colorStyle
-                            ? colorStyle.card
-                            : 'bg-slate-50 border-slate-100'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div
-                          className={`font-semibold truncate ${
-                            r.active ? 'text-slate-800' : 'line-through text-slate-400'
-                          }`}
-                        >
-                          [{owner}] {r.title}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {daysStr} · +{r.points}P {r.timeHint ? `· ${r.timeHint}` : ''}
-                          {!r.active ? ' · 일시정지' : ''}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            props.onUpdateRoutine({ ...r, active: !r.active });
-                            showNotice(
-                              r.active
-                                ? `"${r.title}" 루틴을 잠시 껐습니다.`
-                                : `"${r.title}" 루틴을 다시 켰습니다.`
-                            );
-                          }}
-                          className={`px-2 py-1 rounded-full text-[10px] font-bold border transition-colors ${
-                            r.active
-                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200/70'
-                              : 'bg-slate-200 text-slate-500 border-slate-300 hover:bg-slate-300/70'
-                          }`}
-                          title="방학/휴식 시 루틴 잠시 끄기·켜기"
-                        >
-                          {r.active ? 'ON' : '꺼짐'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingRoutineId(r.id);
-                            setRtChild(r.childId);
-                            setRtTitle(r.title);
-                            setRtCat(r.category);
-                            setRtPoints(r.points);
-                            setRtDays(r.daysOfWeek);
-                            setRtTime(r.timeHint || '');
-                            setRtColor(r.color);
-                          }}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"
-                          title="수정"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (editingRoutineId === r.id) resetRoutineForm();
-                            props.onDeleteRoutine(r.id);
-                          }}
-                          className="p-1.5 text-slate-400 hover:text-rose-600"
-                          title="삭제"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
+        {/* ================= TAB 1: UNIFIED SCHEDULE MANAGER ================= */}
+        {tab === 'schedule' && (
+          <ParentScheduleManager
+            data={data}
+            todayKey={todayKey}
+            onNotice={showNotice}
+            onAddTask={props.onAddTask}
+            onUpdateTask={props.onUpdateTask}
+            onDeleteTask={props.onDeleteTask}
+            onAddRoutine={props.onAddRoutine}
+            onUpdateRoutine={props.onUpdateRoutine}
+            onDeleteRoutine={props.onDeleteRoutine}
+            onAddTimetableSlot={props.onAddTimetableSlot}
+            onUpdateTimetableSlot={props.onUpdateTimetableSlot}
+            onUpdateTimetableSlots={props.onUpdateTimetableSlots}
+            onDeleteTimetableSlot={props.onDeleteTimetableSlot}
+            onAddEvent={props.onAddEvent}
+            onUpdateEvent={props.onUpdateEvent}
+            onDeleteEvent={props.onDeleteEvent}
+            onToggleRoutine={props.onToggleRoutine}
+            onToggleTask={props.onToggleTask}
+          />
         )}
 
-        {/* ================= TAB 2: TIMETABLE ================= */}
-        {tab === 'timetable' && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 no-print">
-            <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-800">
-                  {editingTimetableId
-                    ? '고정 시간표 수정'
-                    : '고정 시간표 추가 (여러 요일 동시 등록)'}
-                </h2>
-                {editingTimetableId && (
-                  <button
-                    type="button"
-                    onClick={resetTimetableForm}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-700"
-                  >
-                    수정 취소
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={ttChild}
-                  onChange={(e) => setTtChild(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                >
-                  <option value="all">👨‍👩‍👧‍👦 공통</option>
-                  {data.children.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={ttCat}
-                  onChange={(e) => setTtCat(e.target.value as TimetableCategory)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                >
-                  {Object.entries(TIMETABLE_CATEGORY_META).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <input
-                type="text"
-                placeholder="일정 이름 (예: 영어 학원, 피아노)"
-                value={ttTitle}
-                onChange={(e) => setTtTitle(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-[11px] text-slate-500">시작 시간</label>
-                  <input
-                    type="time"
-                    value={ttStart}
-                    onChange={(e) => setTtStart(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-500">종료 시간</label>
-                  <input
-                    type="time"
-                    value={ttEnd}
-                    onChange={(e) => setTtEnd(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-              <input
-                type="text"
-                placeholder="장소/메모 (선택, 예: 상가 3층)"
-                value={ttLocation}
-                onChange={(e) => setTtLocation(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
-              {editingTimetableId && matchingSiblingSlots.length > 1 && (
-                <label className="flex items-start gap-2 p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={ttBatchEdit}
-                    onChange={(e) => setTtBatchEdit(e.target.checked)}
-                    className="mt-0.5 rounded border-indigo-300 text-indigo-600"
-                  />
-                  <div>
-                    <div className="font-bold">
-                      같은 이름 시간표 {matchingSiblingSlots.length}개 요일 (
-                      {matchingSiblingSlots
-                        .map((s) => DAY_LABELS[s.dayOfWeek])
-                        .join('·')}
-                      ) 한꺼번에 수정
-                    </div>
-                    <div className="text-[11px] text-indigo-700 mt-0.5">
-                      체크 해제 시 선택한 1개 요일만 개별 수정합니다
-                    </div>
-                  </div>
-                </label>
-              )}
-
-              {!(editingTimetableId && ttBatchEdit && matchingSiblingSlots.length > 1) && (
-                <div>
-                  <div className="text-xs text-slate-500 mb-1">
-                    {editingTimetableId ? '요일 변경 (1개 선택)' : '요일 선택'}
-                  </div>
-                  <div className="grid grid-cols-7 gap-1">
-                    {WEEK_ORDER_MON_FIRST.map((d) => {
-                      const active = ttDays.includes(d);
-                      return (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() =>
-                            setTtDays((prev) =>
-                              editingTimetableId ? [d] : toggleDayInList(prev, d)
-                            )
-                          }
-                          className={`py-1.5 rounded-lg text-xs font-bold border ${
-                            active
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-white text-slate-600 border-slate-200'
-                          }`}
-                        >
-                          {DAY_LABELS[d]}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {ttInvalidRange && (
-                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  종료 시간이 시작 시간보다 빠르거나 같습니다.
-                </div>
-              )}
-
-              {timetableConflicts.length > 0 && (
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                    시간이 겹치는 일정이 {timetableConflicts.length}건 있어요
-                  </div>
-                  <ul className="list-disc list-inside text-[11px] text-amber-800 space-y-0.5">
-                    {timetableConflicts.slice(0, 4).map((c) => {
-                      const owner =
-                        c.childId === 'all'
-                          ? '공통'
-                          : data.children.find((ch) => ch.id === c.childId)?.name;
-                      return (
-                        <li key={c.id}>
-                          {DAY_LABELS[c.dayOfWeek]}요일 {c.startTime}–{c.endTime}{' '}
-                          <b>{c.title}</b> ({owner})
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              {renderColorPicker(ttColor, setTtColor)}
-              <div className="flex gap-2">
-                {editingTimetableId && (
-                  <button
-                    type="button"
-                    onClick={resetTimetableForm}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-bold"
-                  >
-                    취소
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={ttInvalidRange}
-                  onClick={() => {
-                    if (!ttTitle.trim() || ttDays.length === 0 || ttInvalidRange) return;
-                    if (
-                      timetableConflicts.length > 0 &&
-                      !window.confirm(
-                        `기존 시간표와 시간이 겹치는 항목이 ${timetableConflicts.length}건 있습니다. 그대로 저장할까요?`
-                      )
-                    ) {
-                      return;
-                    }
-                    if (editingTimetableId) {
-                      if (ttBatchEdit && matchingSiblingSlots.length > 1) {
-                        props.onUpdateTimetableSlots(
-                          matchingSiblingSlots.map((s) => ({
-                            ...s,
-                            childId: ttChild,
-                            startTime: ttStart,
-                            endTime: ttEnd,
-                            title: ttTitle.trim(),
-                            location: ttLocation.trim() || undefined,
-                            category: ttCat,
-                            color: ttColor,
-                          }))
-                        );
-                        showNotice(
-                          `같은 이름 시간표 ${matchingSiblingSlots.length}개 요일이 일괄 수정되었습니다.`
-                        );
-                      } else if (editingTimetableOrig) {
-                        props.onUpdateTimetableSlot({
-                          ...editingTimetableOrig,
-                          childId: ttChild,
-                          dayOfWeek: ttDays[0],
-                          startTime: ttStart,
-                          endTime: ttEnd,
-                          title: ttTitle.trim(),
-                          location: ttLocation.trim() || undefined,
-                          category: ttCat,
-                          color: ttColor,
-                        });
-                        showNotice('시간표가 수정되었습니다.');
-                      }
-                      resetTimetableForm();
-                    } else {
-                      for (const dayOfWeek of ttDays) {
-                        props.onAddTimetableSlot({
-                          childId: ttChild,
-                          dayOfWeek,
-                          startTime: ttStart,
-                          endTime: ttEnd,
-                          title: ttTitle.trim(),
-                          location: ttLocation.trim() || undefined,
-                          category: ttCat,
-                          color: ttColor,
-                        });
-                      }
-                      resetTimetableForm();
-                      showNotice(`${ttDays.length}개 요일에 시간표가 추가되었습니다.`);
-                    }
-                  }}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
-                >
-                  {editingTimetableId ? (
-                    <>
-                      <Check className="w-4 h-4" />{' '}
-                      {ttBatchEdit && matchingSiblingSlots.length > 1
-                        ? `${matchingSiblingSlots.length}개 요일 일괄 저장`
-                        : '시간표 수정 저장'}
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4" /> 시간표 추가
-                    </>
-                  )}
-                </button>
-              </div>
-            </section>
-
-            <section className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-800">등록된 시간표</h2>
-                <select
-                  value={ttFilterChild}
-                  onChange={(e) => setTtFilterChild(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-2.5 py-1 text-xs"
-                >
-                  <option value="all">전체 보기</option>
-                  {data.children.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1.5 max-h-[500px] overflow-y-auto">
-                {data.timetable
-                  .filter(
-                    (s) =>
-                      ttFilterChild === 'all' ||
-                      s.childId === 'all' ||
-                      s.childId === ttFilterChild
-                  )
-                  .sort(
-                    (a, b) =>
-                      a.dayOfWeek - b.dayOfWeek ||
-                      a.startTime.localeCompare(b.startTime)
-                  )
-                  .map((slot) => {
-                    const owner =
-                      slot.childId === 'all'
-                        ? '공통'
-                        : data.children.find((c) => c.id === slot.childId)?.name;
-                    const colorStyle = slot.color
-                      ? ITEM_COLOR_THEMES[slot.color]
-                      : undefined;
-                    const isEditing = editingTimetableId === slot.id;
-                    return (
-                      <div
-                        key={slot.id}
-                        className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${
-                          isEditing
-                            ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
-                            : colorStyle
-                              ? colorStyle.card
-                              : 'bg-slate-50 border-slate-100'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <span className="inline-block font-bold text-indigo-700 mr-1.5">
-                            {DAY_LABELS[slot.dayOfWeek]} {slot.startTime}–{slot.endTime}
-                          </span>
-                          <span className="font-semibold text-slate-800">
-                            {slot.title}
-                          </span>
-                          <span className="text-slate-500 ml-1.5">({owner})</span>
-                        </div>
-                        <div className="flex items-center gap-0.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const siblings = data.timetable.filter(
-                                (s) =>
-                                  s.childId === slot.childId && s.title === slot.title
-                              );
-                              setEditingTimetableId(slot.id);
-                              setTtBatchEdit(siblings.length > 1);
-                              setTtChild(slot.childId);
-                              setTtDays([slot.dayOfWeek]);
-                              setTtStart(slot.startTime);
-                              setTtEnd(slot.endTime);
-                              setTtTitle(slot.title);
-                              setTtLocation(slot.location || '');
-                              setTtCat(slot.category);
-                              setTtColor(slot.color);
-                            }}
-                            className="p-1 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"
-                            title="수정"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (editingTimetableId === slot.id) resetTimetableForm();
-                              props.onDeleteTimetableSlot(slot.id);
-                            }}
-                            className="p-1 text-slate-400 hover:text-rose-600"
-                            title="삭제"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </section>
-            </div>
-
-            {/* Kid-facing Timetable Preview & Print Section */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-4 print-clean-card">
-              {/* Print-only title header */}
-              <div className="hidden print-only pb-2 border-b border-slate-300">
-                <h2 className="text-xl font-extrabold text-slate-900">
-                  {data.settings.familyTitle} —{' '}
-                  {ttFilterChild === 'all'
-                    ? '전체 주간 시간표'
-                    : `${data.children.find((c) => c.id === ttFilterChild)?.name || ''} 주간 시간표`}
-                </h2>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 no-print">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-sm font-bold text-slate-800">
-                    아이 화면 시간표 미리보기
-                  </h2>
-                  <div className="inline-flex bg-slate-100 p-0.5 rounded-xl">
-                    {data.children.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setTtFilterChild(c.id)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1 ${
-                          ttFilterChild === c.id
-                            ? 'bg-white text-slate-900 shadow-sm'
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        <ChildAvatar child={c} size="xs" /> {c.name}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setTtFilterChild('all')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                        ttFilterChild === 'all'
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      둘 다 보기
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
-                >
-                  <Printer className="w-4 h-4" />
-                  시간표 프린트
-                </button>
-              </div>
-
-              <TimetableView
-                data={data}
-                todayKey={todayKey}
-                selectedChildId={ttFilterChild === 'all' ? 'both' : ttFilterChild}
-              />
-            </section>
-          </div>
-        )}
-
-        {/* ================= TAB 3: CALENDAR EVENTS ================= */}
-        {tab === 'events' && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-800">
-                  {editingEventId ? '일정 수정' : '일간/주간/월간 일정 추가'}
-                </h2>
-                {editingEventId && (
-                  <button
-                    type="button"
-                    onClick={resetEventForm}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-700"
-                  >
-                    수정 취소
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={evScope}
-                  onChange={(e) => setEvScope(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                >
-                  <option value="family">👨‍👩‍👧‍👦 가족 공통</option>
-                  {data.children.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={evCat}
-                  onChange={(e) => setEvCat(e.target.value as EventCategory)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                >
-                  {Object.entries(EVENT_CATEGORY_META).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <input
-                type="text"
-                placeholder="일정 제목 (예: 수학 단원평가, 현장체험학습)"
-                value={evTitle}
-                onChange={(e) => setEvTitle(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-[11px] text-slate-500">시작 날짜</label>
-                  <input
-                    type="date"
-                    value={evDate}
-                    onChange={(e) => setEvDate(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-500">종료 날짜 (선택)</label>
-                  <input
-                    type="date"
-                    value={evEndDate}
-                    onChange={(e) => setEvEndDate(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-[11px] text-slate-500">시작 시간 (선택)</label>
-                  <div className="relative">
-                    <input
-                      type="time"
-                      value={evStart}
-                      onChange={(e) => setEvStart(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                    />
-                    {evStart && (
-                      <button
-                        type="button"
-                        onClick={() => setEvStart('')}
-                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                        title="시작 시간 지우기"
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-500">종료 시간 (선택)</label>
-                  <div className="relative">
-                    <input
-                      type="time"
-                      value={evEnd}
-                      onChange={(e) => setEvEnd(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                    />
-                    {evEnd && (
-                      <button
-                        type="button"
-                        onClick={() => setEvEnd('')}
-                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                        title="종료 시간 지우기"
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <input
-                type="text"
-                placeholder="메모 / 준비물 (선택)"
-                value={evMemo}
-                onChange={(e) => setEvMemo(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
-              {renderColorPicker(evColor, setEvColor)}
-              <div className="flex gap-2">
-                {editingEventId && (
-                  <button
-                    type="button"
-                    onClick={resetEventForm}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-bold"
-                  >
-                    취소
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!evTitle.trim()) return;
-                    if (editingEventId) {
-                      const orig = data.events.find((e) => e.id === editingEventId);
-                      if (orig) {
-                        props.onUpdateEvent({
-                          ...orig,
-                          scope: evScope,
-                          title: evTitle.trim(),
-                          date: evDate,
-                          endDate:
-                            evEndDate && evEndDate >= evDate ? evEndDate : undefined,
-                          startTime: evStart || undefined,
-                          endTime: evEnd || undefined,
-                          category: evCat,
-                          memo: evMemo.trim() || undefined,
-                          color: evColor,
-                        });
-                        showNotice('일정이 수정되었습니다.');
-                      }
-                      resetEventForm();
-                    } else {
-                      props.onAddEvent({
-                        scope: evScope,
-                        title: evTitle.trim(),
-                        date: evDate,
-                        endDate:
-                          evEndDate && evEndDate >= evDate ? evEndDate : undefined,
-                        startTime: evStart || undefined,
-                        endTime: evEnd || undefined,
-                        category: evCat,
-                        memo: evMemo.trim() || undefined,
-                        color: evColor,
-                      });
-                      resetEventForm();
-                      showNotice('일정이 추가되었습니다.');
-                    }
-                  }}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
-                >
-                  {editingEventId ? (
-                    <>
-                      <Check className="w-4 h-4" /> 일정 수정 저장
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4" /> 일정 추가
-                    </>
-                  )}
-                </button>
-              </div>
-            </section>
-
-            <section className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-card">
-              <h2 className="text-sm font-bold text-slate-800">
-                등록된 일정 ({data.events.length})
-              </h2>
-              <div className="space-y-1.5 max-h-[500px] overflow-y-auto">
-                {data.events
-                  .slice()
-                  .sort((a, b) => a.date.localeCompare(b.date))
-                  .map((ev) => {
-                    const owner =
-                      ev.scope === 'family'
-                        ? '가족'
-                        : data.children.find((c) => c.id === ev.scope)?.name;
-                    const colorStyle = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
-                    const isEditing = editingEventId === ev.id;
-                    return (
-                      <div
-                        key={ev.id}
-                        className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${
-                          isEditing
-                            ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
-                            : colorStyle
-                              ? colorStyle.card
-                              : 'bg-slate-50 border-slate-100'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="font-bold text-slate-800">
-                            {ev.title}{' '}
-                            <span className="font-normal text-slate-500">({owner})</span>
-                          </div>
-                          <div className="text-slate-500">
-                            {ev.date}
-                            {ev.endDate ? ` ~ ${ev.endDate}` : ''}
-                            {ev.startTime
-                              ? ` · ${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''}`
-                              : ''}
-                            {ev.memo ? ` · ${ev.memo}` : ''}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-0.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingEventId(ev.id);
-                              setEvScope(ev.scope);
-                              setEvTitle(ev.title);
-                              setEvDate(ev.date);
-                              setEvEndDate(ev.endDate || '');
-                              setEvStart(ev.startTime || '');
-                              setEvEnd(ev.endTime || '');
-                              setEvCat(ev.category);
-                              setEvMemo(ev.memo || '');
-                              setEvColor(ev.color);
-                            }}
-                            className="p-1 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"
-                            title="수정"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (editingEventId === ev.id) resetEventForm();
-                              props.onDeleteEvent(ev.id);
-                            }}
-                            className="p-1 text-slate-400 hover:text-rose-600"
-                            title="삭제"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </section>
-            </div>
-
-            {/* Kid-facing Calendar (Daily/Weekly/Monthly) Preview */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-800">
-                  아이 화면 일정(일간·주간·월간) 미리보기
-                </h2>
-                <div className="inline-flex bg-slate-100 p-0.5 rounded-xl">
-                  {data.children.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setEvPreviewChild(c.id)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1 ${
-                        evPreviewChild === c.id
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      <ChildAvatar child={c} size="xs" /> {c.name}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setEvPreviewChild('all')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                      evPreviewChild === 'all'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    둘 다 보기
-                  </button>
-                </div>
-              </div>
-
-              <ScheduleView
-                data={data}
-                todayKey={todayKey}
-                selectedChildId={evPreviewChild === 'all' ? 'both' : evPreviewChild}
-                onToggleRoutine={props.onToggleRoutine}
-                onToggleTask={props.onToggleTask}
-                onOpenCompletionSticker={() => {}}
-              />
-            </section>
-          </div>
-        )}
-
-        {/* ================= TAB 4: POINTS & REWARDS ================= */}
+        {/* ================= TAB 2: POINTS & REWARDS ================= */}
         {tab === 'rewards' && (
           <div className="space-y-4">
-            {/* Pending reward approvals */}
             {pendingRequests.length > 0 && (
               <section className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2.5">
                 <h2 className="text-sm font-bold text-amber-900">
@@ -1814,8 +446,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Bonus / Deduction */}
-              <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
+              <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card overflow-hidden">
                 <h2 className="text-sm font-bold text-slate-800">
                   칭찬 포인트 지급 / 차감
                 </h2>
@@ -1865,14 +496,14 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     type="number"
                     value={ptDelta}
                     onChange={(e) => setPtDelta(Number(e.target.value))}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold"
+                    className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold"
                   />
                   <input
                     type="text"
                     placeholder="사유 (예: 스스로 정리정돈 칭찬)"
                     value={ptReason}
                     onChange={(e) => setPtReason(e.target.value)}
-                    className="col-span-2 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="col-span-2 min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
                 <button
@@ -1882,7 +513,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     props.onAddManualPointLog(
                       ptChild,
                       ptDelta,
-                      ptReason.trim() || (ptDelta > 0 ? '부모님 칭찬 보너스' : '포인트 차감')
+                      ptReason.trim() ||
+                        (ptDelta > 0 ? '부모님 칭찬 보너스' : '포인트 차감')
                     );
                     setPtReason('');
                     showNotice('포인트가 반영되었습니다.');
@@ -1893,22 +525,21 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 </button>
               </section>
 
-              {/* Reward Catalog Management */}
-              <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
+              <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card overflow-hidden">
                 <h2 className="text-sm font-bold text-slate-800">보상 항목 관리</h2>
                 <div className="grid grid-cols-4 gap-2">
                   <input
                     type="text"
                     value={rwEmoji}
                     onChange={(e) => setRwEmoji(e.target.value)}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-center text-lg"
+                    className="min-w-0 rounded-xl border border-slate-200 px-2 py-2 text-center text-lg"
                     placeholder="🎁"
                   />
                   <input
                     type="text"
                     value={rwTitle}
                     onChange={(e) => setRwTitle(e.target.value)}
-                    className="col-span-2 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="col-span-2 min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
                     placeholder="보상 이름"
                   />
                   <input
@@ -1917,7 +548,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     step={10}
                     value={rwCost}
                     onChange={(e) => setRwCost(Number(e.target.value))}
-                    className="rounded-xl border border-slate-200 px-2.5 py-2 text-sm"
+                    className="min-w-0 rounded-xl border border-slate-200 px-2 py-2 text-sm"
                     placeholder="포인트"
                   />
                 </div>
@@ -1925,7 +556,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   type="text"
                   value={rwDesc}
                   onChange={(e) => setRwDesc(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   placeholder="간단한 조건/설명 (선택)"
                 />
                 <button
@@ -1972,7 +603,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
           </div>
         )}
 
-        {/* ================= TAB 5: CUSTOM STICKERS ================= */}
+        {/* ================= TAB 3: CUSTOM STICKERS ================= */}
         {tab === 'stickers' && (() => {
           const filteredStickers = data.stickers.filter((st) => {
             if (selectedFolderFilter === 'all') return true;
@@ -1989,7 +620,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
 
           return (
             <div className="space-y-4">
-              {/* Folder Management Card */}
               <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
@@ -2005,13 +635,12 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   </span>
                 </div>
 
-                {/* New Folder Form */}
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={newFolderEmoji}
                     onChange={(e) => setNewFolderEmoji(e.target.value)}
-                    className="w-12 rounded-xl border border-slate-200 px-2 py-2 text-center text-base"
+                    className="w-12 shrink-0 rounded-xl border border-slate-200 px-2 py-2 text-center text-base"
                     placeholder="📁"
                     title="폴더 아이콘"
                   />
@@ -2031,7 +660,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       }
                     }}
                     placeholder="새 폴더 이름 (예: 영화, 만화, 동물)"
-                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="flex-1 min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
                   <button
                     type="button"
@@ -2051,7 +680,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   </button>
                 </div>
 
-                {/* Folder Filter Pills */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <button
                     type="button"
@@ -2104,7 +732,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   </button>
                 </div>
 
-                {/* Active Folder Actions (Rename / Delete) */}
                 {activeFolder && (
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
                     {editingFolderId === activeFolder.id ? (
@@ -2177,15 +804,12 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 )}
               </section>
 
-              {/* Upload + Grid Card */}
               <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-card space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                      <Sticker className="w-4 h-4 text-indigo-600" />
-                      스티커 업로드 (움직이는 GIF/WebP → 정적 스티커 자동 변환)
-                    </h3>
-                  </div>
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <Sticker className="w-4 h-4 text-indigo-600" />
+                    스티커 업로드 (움직이는 GIF/WebP → 정적 스티커 자동 변환)
+                  </h3>
 
                   {(selectedFolderFilter === 'all' ||
                     selectedFolderFilter === 'uncategorized') && (
@@ -2194,7 +818,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       <select
                         value={uploadFolderId}
                         onChange={(e) => setUploadFolderId(e.target.value)}
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700"
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
                       >
                         <option value="">미분류</option>
                         {data.stickerFolders.map((f) => (
@@ -2207,7 +831,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   )}
                 </div>
 
-                {/* Dropzone / Multi-file Upload */}
                 <label
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -2248,7 +871,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   />
                 </label>
 
-                {/* Filtered Stickers Grid */}
                 {filteredStickers.length === 0 ? (
                   <p className="text-xs text-slate-400 text-center py-6">
                     이 폴더에 아직 스티커가 없습니다. 위에서 이미지를 올려보세요!
@@ -2303,16 +925,15 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
           );
         })()}
 
-        {/* ================= TAB 6: SETTINGS & GITHUB GIST SYNC ================= */}
+        {/* ================= TAB 4: SETTINGS & GITHUB GIST SYNC ================= */}
         {tab === 'settings' && (
           <div className="space-y-4">
-            {/* GitHub Gist Sync Card */}
             <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-card space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <Cloud className="w-5 h-5 text-indigo-600" />
                   <h2 className="text-base font-bold text-slate-900">
-                    GitHub Gist 실시간 동기화 (SM-T380 · 아이폰 XS · 부모 폰)
+                    GitHub Gist 실시간 동기화 (SM-T380 · 아이폰 · 부모 폰)
                   </h2>
                 </div>
                 <span
@@ -2342,22 +963,30 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 <p className="font-bold text-slate-800">처음 설정하는 방법 (1분 완료)</p>
                 <ol className="list-decimal list-inside space-y-1">
                   <li>
-                    GitHub 로그인 → <b>Settings → Developer settings → Personal access tokens → Tokens (classic)</b> 이동
+                    GitHub 로그인 →{' '}
+                    <b>
+                      Settings → Developer settings → Personal access tokens → Tokens
+                      (classic)
+                    </b>{' '}
+                    이동
                   </li>
                   <li>
-                    <b>Generate new token (classic)</b> 선택 후 <b>gist</b> 권한 하나만 체크해서 토큰 생성
+                    <b>Generate new token (classic)</b> 선택 후 <b>gist</b> 권한 하나만
+                    체크해서 토큰 생성
                   </li>
                   <li>
-                    아래에 토큰을 붙여넣고 <b>“새 비밀 Gist 자동 생성”</b> 버튼을 누르면 끝!
+                    아래에 토큰을 붙여넣고 <b>“새 비밀 Gist 자동 생성”</b> 버튼을 누르면
+                    끝!
                   </li>
                   <li>
-                    그 다음 <b>“기기 연결 코드 복사”</b>를 눌러 SM-T380과 아이폰 XS에서 붙여넣기만 하면 모든 기기가 자동 동기화됩니다.
+                    그 다음 <b>“원클릭 설정 링크 복사”</b>를 눌러 다른 가족 아이폰/탭에서
+                    한 번 열면 모든 기기가 자동 동기화됩니다.
                   </li>
                 </ol>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="text-xs font-semibold text-slate-600">
                     GitHub Personal Access Token (gist 권한)
                   </label>
@@ -2366,10 +995,10 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     value={tokenInput}
                     onChange={(e) => setTokenInput(e.target.value)}
                     placeholder="ghp_... 또는 github_pat_..."
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                    className="mt-1 w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="text-xs font-semibold text-slate-600">
                     Gist ID (처음이면 비워두고 아래 자동 생성 클릭)
                   </label>
@@ -2378,7 +1007,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     value={gistIdInput}
                     onChange={(e) => setGistIdInput(e.target.value)}
                     placeholder="예: a1b2c3d4e5f6..."
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                    className="mt-1 w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
                   />
                 </div>
               </div>
@@ -2421,12 +1050,11 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 )}
               </div>
 
-              {/* Easy Multi-device transfer */}
               <div className="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                     <Smartphone className="w-4 h-4 text-slate-400" />
-                    다른 기기(SM-T380 / 아이폰 XS)로 설정 보내기
+                    다른 가족 기기로 설정 보내기
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -2458,7 +1086,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       value={pasteCode}
                       onChange={(e) => setPasteCode(e.target.value)}
                       placeholder="복사한 기기 연결 코드 입력"
-                      className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-mono"
+                      className="flex-1 min-w-0 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-mono"
                     />
                     <button
                       type="button"
@@ -2472,7 +1100,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
               </div>
             </section>
 
-            {/* Children Profiles & General Settings */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-3">
                 <h2 className="text-sm font-bold text-slate-800">아이 프로필 설정</h2>
@@ -2489,7 +1116,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                         onChange={(e) =>
                           props.onUpdateChildProfile({ ...child, name: e.target.value })
                         }
-                        className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-semibold"
+                        className="flex-1 min-w-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-semibold"
                         placeholder="이름"
                       />
                       <input
@@ -2498,7 +1125,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                         onChange={(e) =>
                           props.onUpdateChildProfile({ ...child, grade: e.target.value })
                         }
-                        className="w-24 rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                        className="w-24 shrink-0 rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
                         placeholder="학년"
                       />
                     </div>
@@ -2534,7 +1161,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <label className="text-xs text-slate-500">
                         부모 PIN (6자리 숫자)
                       </label>
@@ -2546,10 +1173,10 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                         onChange={(e) =>
                           setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))
                         }
-                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                        className="mt-1 w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="text-xs text-slate-500">
                         자동 동기화 간격(초)
                       </label>
@@ -2559,7 +1186,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                         max={300}
                         value={syncInterval}
                         onChange={(e) => setSyncInterval(Number(e.target.value))}
-                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                        className="mt-1 w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
                       />
                     </div>
                   </div>

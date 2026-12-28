@@ -16,6 +16,19 @@
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom);
   }
+
+  /* Prevent iOS Safari date/time inputs from overflowing narrow mobile grids */
+  input[type='date'],
+  input[type='time'] {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+    background-color: #ffffff;
+  }
 }
 
 /* Subtle custom scrollbars for tablet/desktop panels */
