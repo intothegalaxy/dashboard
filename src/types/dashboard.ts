@@ -110,6 +110,7 @@ export interface ChildProfile {
   id: string;
   name: string;
   emoji: string;
+  avatarUrl?: string;
   color: ChildColorKey;
   grade?: string;
 }

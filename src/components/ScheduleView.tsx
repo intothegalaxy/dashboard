@@ -29,6 +29,7 @@ import {
   toDateKey,
 } from '../utils/date';
 import { getDailyItemsForChild, isDateCompletedForChild } from '../utils/points';
+import { ChildAvatar } from './ChildAvatar';
 
 type ScheduleMode = 'daily' | 'weekly' | 'monthly';
 
@@ -373,8 +374,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               return (
                 <div key={cid} className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-bold text-slate-600 flex items-center gap-1">
-                      <span>{child.emoji}</span> {child.name} ({daily.completedCount}/
+                    <div className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                      <ChildAvatar child={child} size="sm" /> {child.name} ({daily.completedCount}/
                       {daily.totalCount})
                     </div>
                     {isAllDone && (
@@ -824,8 +825,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-700">
-                        {child.emoji} {child.name}
+                      <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                        <ChildAvatar child={child} size="xs" /> {child.name}
                       </div>
                       <div className="text-[11px] text-slate-500">
                         {daily.totalCount === 0

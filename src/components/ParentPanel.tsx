@@ -60,6 +60,7 @@ import {
 } from '../utils/stickerConverter';
 import { TimetableView } from './TimetableView';
 import { ScheduleView } from './ScheduleView';
+import { ChildAvatar } from './ChildAvatar';
 
 type AdminTab = 'tasks' | 'timetable' | 'events' | 'rewards' | 'stickers' | 'settings';
 
@@ -584,7 +585,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 >
                   {data.children.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.emoji} {c.name}
+                      {c.name}
                     </option>
                   ))}
                 </select>
@@ -727,8 +728,9 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                         }`}
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="font-semibold text-slate-800 truncate">
-                            {child?.emoji} {t.title}
+                          <div className="font-semibold text-slate-800 truncate flex items-center gap-1.5">
+                            <ChildAvatar child={child} size="xs" />
+                            <span className="truncate">{t.title}</span>
                           </div>
                           <div className="text-[11px] text-slate-500">
                             {t.date}
@@ -797,7 +799,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   <option value="all">👨‍👩‍👧‍👦 아이 둘 다 공통</option>
                   {data.children.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.emoji} {c.name}
+                      {c.name}
                     </option>
                   ))}
                 </select>
@@ -1057,7 +1059,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   <option value="all">👨‍👩‍👧‍👦 공통</option>
                   {data.children.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.emoji} {c.name}
+                      {c.name}
                     </option>
                   ))}
                 </select>
@@ -1406,13 +1408,13 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                         key={c.id}
                         type="button"
                         onClick={() => setTtFilterChild(c.id)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1 ${
                           ttFilterChild === c.id
                             ? 'bg-white text-slate-900 shadow-sm'
                             : 'text-slate-500 hover:text-slate-800'
                         }`}
                       >
-                        {c.emoji} {c.name}
+                        <ChildAvatar child={c} size="xs" /> {c.name}
                       </button>
                     ))}
                     <button
@@ -1476,7 +1478,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   <option value="family">👨‍👩‍👧‍👦 가족 공통</option>
                   {data.children.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.emoji} {c.name}
+                      {c.name}
                     </option>
                   ))}
                 </select>
@@ -1727,13 +1729,13 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       key={c.id}
                       type="button"
                       onClick={() => setEvPreviewChild(c.id)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1 ${
                         evPreviewChild === c.id
                           ? 'bg-white text-slate-900 shadow-sm'
                           : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      {c.emoji} {c.name}
+                      <ChildAvatar child={c} size="xs" /> {c.name}
                     </button>
                   ))}
                   <button
@@ -1779,8 +1781,11 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       className="bg-white rounded-xl p-3 border border-amber-200 flex items-center justify-between gap-3"
                     >
                       <div className="text-xs">
-                        <div className="font-bold text-slate-800">
-                          {child?.emoji} {child?.name} — {req.reason}
+                        <div className="font-bold text-slate-800 flex items-center gap-1.5">
+                          <ChildAvatar child={child} size="xs" />
+                          <span>
+                            {child?.name} — {req.reason}
+                          </span>
                         </div>
                         <div className="text-slate-500 mt-0.5">
                           차감 포인트: {req.delta}P
@@ -1828,8 +1833,9 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                             : 'border-slate-200'
                         }`}
                       >
-                        <div className="text-xs font-bold text-slate-800">
-                          {c.emoji} {c.name}
+                        <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                          <ChildAvatar child={c} size="sm" />
+                          <span>{c.name}</span>
                         </div>
                         <div className="text-sm font-extrabold text-indigo-700 mt-0.5">
                           {summary.availableBalance} P
@@ -2475,22 +2481,15 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     key={child.id}
                     className="p-3 rounded-xl border border-slate-200 space-y-2"
                   >
-                    <div className="grid grid-cols-4 gap-2">
-                      <input
-                        type="text"
-                        value={child.emoji}
-                        onChange={(e) =>
-                          props.onUpdateChildProfile({ ...child, emoji: e.target.value })
-                        }
-                        className="rounded-lg border border-slate-200 px-2 py-1.5 text-center text-base"
-                      />
+                    <div className="flex items-center gap-2">
+                      <ChildAvatar child={child} size="md" />
                       <input
                         type="text"
                         value={child.name}
                         onChange={(e) =>
                           props.onUpdateChildProfile({ ...child, name: e.target.value })
                         }
-                        className="col-span-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-semibold"
+                        className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-semibold"
                         placeholder="이름"
                       />
                       <input
@@ -2499,7 +2498,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                         onChange={(e) =>
                           props.onUpdateChildProfile({ ...child, grade: e.target.value })
                         }
-                        className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                        className="w-24 rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
                         placeholder="학년"
                       />
                     </div>

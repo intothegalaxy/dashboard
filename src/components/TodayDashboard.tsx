@@ -37,6 +37,7 @@ import {
   getDailyItemsForChild,
   isDateCompletedForChild,
 } from '../utils/points';
+import { ChildAvatar } from './ChildAvatar';
 
 interface TodayDashboardProps {
   data: DashboardData;
@@ -156,7 +157,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4">
           <div className="flex items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2.5">
-              <span className="text-2xl leading-none">{child.emoji}</span>
+              <ChildAvatar child={child} size="lg" />
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-lg font-bold text-slate-900">
@@ -833,7 +834,7 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
       {/* Child Header */}
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
         <div className="flex items-center gap-2">
-          <span className="text-xl">{child.emoji}</span>
+          <ChildAvatar child={child} size="md" />
           <div>
             <h2 className="text-base font-bold text-slate-900 leading-tight">
               {child.name}

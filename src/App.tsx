@@ -22,6 +22,7 @@ import { RewardsView } from './components/RewardsView';
 import { PinModal } from './components/PinModal';
 import { ParentPanel } from './components/ParentPanel';
 import { StickerPickerModal } from './components/StickerPickerModal';
+import { ChildAvatar } from './components/ChildAvatar';
 import { decodeSetupCode } from './services/gistSync';
 import { getDailyItemsForChild, getRoutineCompletionKey } from './utils/points';
 import { RoutineTemplate } from './types/dashboard';
@@ -358,7 +359,7 @@ export default function App() {
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                <span>{child.emoji}</span>
+                <ChildAvatar child={child} size="sm" />
                 <span>{child.name}</span>
               </button>
             );

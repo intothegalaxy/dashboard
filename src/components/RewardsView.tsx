@@ -6,6 +6,7 @@ import {
   RewardItem,
 } from '../types/dashboard';
 import { calculateChildPoints } from '../utils/points';
+import { ChildAvatar } from './ChildAvatar';
 
 interface RewardsViewProps {
   data: DashboardData;
@@ -55,13 +56,13 @@ export const RewardsView: React.FC<RewardsViewProps> = ({
               key={c.id}
               type="button"
               onClick={() => onSelectChild(c.id)}
-              className={`px-3 py-1 rounded-xl text-xs font-bold border ${
+              className={`px-3 py-1 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 ${
                 c.id === activeChild.id
                   ? CHILD_COLOR_THEMES[c.color].pillActive + ' border-transparent'
                   : 'bg-white border-slate-200 text-slate-600'
               }`}
             >
-              {c.emoji} {c.name}
+              <ChildAvatar child={c} size="xs" /> {c.name}
             </button>
           ))}
         </div>
@@ -72,9 +73,9 @@ export const RewardsView: React.FC<RewardsViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div
-              className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl ${theme.bgSoft}`}
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center ${theme.bgSoft}`}
             >
-              {activeChild.emoji}
+              <ChildAvatar child={activeChild} size="lg" />
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">

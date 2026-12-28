@@ -67,7 +67,25 @@ export function normalizeDashboardData(raw: Partial<DashboardData>): DashboardDa
       updatedAt: raw.settings?.updatedAt || raw.updatedAt || seed.updatedAt,
     },
     children:
-      Array.isArray(raw.children) && raw.children.length > 0 ? raw.children : seed.children,
+      Array.isArray(raw.children) && raw.children.length > 0
+        ? raw.children.map((c) => {
+            if (c.id === 'child_1') {
+              return {
+                ...c,
+                name: c.name === '첫째' ? '후니' : c.name,
+                avatarUrl: c.avatarUrl || './tony.png',
+              };
+            }
+            if (c.id === 'child_2') {
+              return {
+                ...c,
+                name: c.name === '둘째' ? '효니' : c.name,
+                avatarUrl: c.avatarUrl || './christine.png',
+              };
+            }
+            return c;
+          })
+        : seed.children,
     routines: Array.isArray(raw.routines) ? raw.routines : [],
     routineCompletions: raw.routineCompletions || {},
     tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
