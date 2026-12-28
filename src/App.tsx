@@ -9,7 +9,6 @@ import {
   Maximize2,
   Minimize2,
   RefreshCw,
-  Users,
 } from 'lucide-react';
 import { useDashboardStore } from './hooks/useDashboardStore';
 import { CHILD_COLOR_THEMES } from './types/dashboard';
@@ -37,17 +36,14 @@ export default function App() {
   const todayKey = toDateKey(now);
 
   const [activeTab, setActiveTab] = useState<MainTab>('today');
-  const [selectedChildId, setSelectedChildId] = useState<string | 'both'>(() => {
+  const [selectedChildId, setSelectedChildId] = useState<string>(() => {
     try {
       const saved = localStorage.getItem(SELECTED_CHILD_STORAGE_KEY);
-      if (saved) return saved;
+      if (saved && saved !== 'both') return saved;
     } catch {
       // ignore
     }
-    // Default to 'both' on tablet/desktop wide screens, first child on phone
-    return typeof window !== 'undefined' && window.innerWidth >= 768
-      ? 'both'
-      : 'child_1';
+    return 'child_1';
   });
 
   const [showPinModal, setShowPinModal] = useState(false);
@@ -124,7 +120,6 @@ export default function App() {
 
   // Ensure selectedChildId is valid when children list changes
   useEffect(() => {
-    if (selectedChildId === 'both') return;
     const exists = data.children.some((c) => c.id === selectedChildId);
     if (!exists && data.children[0]) {
       setSelectedChildId(data.children[0].id);
@@ -361,21 +356,6 @@ export default function App() {
               </button>
             );
           })}
-
-          {data.children.length > 1 && (
-            <button
-              type="button"
-              onClick={() => setSelectedChildId('both')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border shrink-0 transition-colors ${
-                selectedChildId === 'both'
-                  ? 'bg-slate-800 text-white border-transparent shadow-sm'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>둘 다 보기</span>
-            </button>
-          )}
         </div>
       </header>
 

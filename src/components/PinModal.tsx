@@ -56,9 +56,7 @@ export const PinModal: React.FC<PinModalProps> = ({
           </div>
           <h3 className="text-base font-bold text-slate-900">부모 모드 PIN 입력</h3>
           <p className="text-xs text-slate-500 mt-1">
-            {expectedPin === '000000'
-              ? '초기 비밀번호는 000000 입니다'
-              : `${pinLength}자리 비밀번호를 입력해 주세요`}
+            {pinLength}자리 비밀번호를 입력해 주세요
           </p>
         </div>
 
