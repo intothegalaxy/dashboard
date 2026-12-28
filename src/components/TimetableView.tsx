@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Clock, MapPin } from 'lucide-react';
 import {
   DashboardData,
+  ITEM_COLOR_THEMES,
   TIMETABLE_CATEGORY_META,
 } from '../types/dashboard';
 import {
@@ -151,6 +152,9 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                 <div className="space-y-2">
                   {slots.map((slot) => {
                     const meta = TIMETABLE_CATEGORY_META[slot.category];
+                    const customColor = slot.color
+                      ? ITEM_COLOR_THEMES[slot.color]
+                      : undefined;
                     const owner =
                       slot.childId === 'all'
                         ? '공통'
@@ -159,7 +163,9 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                     return (
                       <div
                         key={slot.id}
-                        className={`p-2 rounded-xl border flex items-center gap-2 ${meta.card}`}
+                        className={`p-2 rounded-xl border flex items-center gap-2 ${
+                          customColor ? customColor.card : meta.card
+                        }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="text-[11px] font-semibold opacity-75">
@@ -183,7 +189,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                           <img
                             src={st.dataUrl}
                             alt={st.name}
-                            className="w-8 h-8 object-contain shrink-0"
+                            className="w-12 h-12 object-contain shrink-0"
                           />
                         )}
                       </div>
@@ -239,15 +245,24 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           ) : (
             (slotsByDay.get(mobileDay) || []).map((slot) => {
               const meta = TIMETABLE_CATEGORY_META[slot.category];
+              const customColor = slot.color
+                ? ITEM_COLOR_THEMES[slot.color]
+                : undefined;
               const owner =
                 slot.childId === 'all' ? '공통' : childMap.get(slot.childId)?.name;
               const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
               return (
                 <div
                   key={slot.id}
-                  className="flex items-center gap-3 p-3 rounded-xl border border-slate-200"
+                  className={`flex items-center gap-3 p-3 rounded-xl border ${
+                    customColor ? customColor.card : 'border-slate-200 bg-white'
+                  }`}
                 >
-                  <div className={`w-1.5 self-stretch rounded-full shrink-0 ${meta.bar}`} />
+                  <div
+                    className={`w-1.5 self-stretch rounded-full shrink-0 ${
+                      customColor ? customColor.bar : meta.bar
+                    }`}
+                  />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-bold text-slate-800 truncate">
@@ -277,7 +292,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                     <img
                       src={st.dataUrl}
                       alt={st.name}
-                      className="w-10 h-10 object-contain shrink-0"
+                      className="w-14 h-14 object-contain shrink-0"
                     />
                   )}
                 </div>

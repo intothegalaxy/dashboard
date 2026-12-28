@@ -4,7 +4,7 @@
  */
 export async function convertFileToStaticSticker(
   file: File,
-  maxSize = 144
+  maxSize = 192
 ): Promise<{ name: string; dataUrl: string }> {
   const objectUrl = URL.createObjectURL(file);
   try {

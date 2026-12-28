@@ -14,6 +14,7 @@ import {
   ChildProfile,
   DashboardData,
   EVENT_CATEGORY_META,
+  ITEM_COLOR_THEMES,
   RoutineTemplate,
   TASK_CATEGORY_META,
   TIMETABLE_CATEGORY_META,
@@ -171,6 +172,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                 const st = template.stickerId
                   ? stickerMap.get(template.stickerId)
                   : undefined;
+                const customColor = template.color
+                  ? ITEM_COLOR_THEMES[template.color]
+                  : undefined;
                 return (
                   <button
                     key={template.id}
@@ -178,8 +182,12 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                     onClick={() => onToggleRoutine(child.id, todayKey, template)}
                     className={`w-full text-left flex items-center gap-3 p-3 rounded-xl border transition-colors ${
                       completed
-                        ? 'bg-slate-50/80 border-slate-200/80'
-                        : 'bg-white border-slate-200 hover:border-slate-300 active:bg-slate-50'
+                        ? customColor
+                          ? `${customColor.card} opacity-60`
+                          : 'bg-slate-50/80 border-slate-200/80'
+                        : customColor
+                          ? `${customColor.card} hover:brightness-[0.98]`
+                          : 'bg-white border-slate-200 hover:border-slate-300 active:bg-slate-50'
                     }`}
                   >
                     <span
@@ -205,7 +213,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         >
                           {cat.label}
                         </span>
-                        <span className="text-[11px] text-slate-400 inline-flex items-center gap-0.5">
+                        <span className="text-[11px] text-slate-500 inline-flex items-center gap-0.5">
                           <Repeat className="w-3 h-3" /> 루틴
                         </span>
                         {template.timeHint && (
@@ -219,7 +227,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                       <img
                         src={st.dataUrl}
                         alt={st.name}
-                        className={`w-9 h-9 object-contain shrink-0 transition-opacity ${
+                        className={`w-14 h-14 object-contain shrink-0 transition-opacity ${
                           completed ? 'opacity-50' : ''
                         }`}
                       />
@@ -227,8 +235,10 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                     <span
                       className={`text-xs font-bold px-2 py-1 rounded-lg shrink-0 ${
                         completed
-                          ? 'bg-slate-100 text-slate-400'
-                          : `${theme.bgSoft} ${theme.text}`
+                          ? 'bg-white/70 text-slate-400'
+                          : customColor
+                            ? 'bg-white/80 text-slate-700'
+                            : `${theme.bgSoft} ${theme.text}`
                       }`}
                     >
                       +{template.points}P
@@ -240,6 +250,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
               {daily.tasks.map((task) => {
                 const cat = TASK_CATEGORY_META[task.category];
                 const st = task.stickerId ? stickerMap.get(task.stickerId) : undefined;
+                const customColor = task.color ? ITEM_COLOR_THEMES[task.color] : undefined;
                 return (
                   <button
                     key={task.id}
@@ -247,8 +258,12 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                     onClick={() => onToggleTask(task.id)}
                     className={`w-full text-left flex items-center gap-3 p-3 rounded-xl border transition-colors ${
                       task.completed
-                        ? 'bg-slate-50/80 border-slate-200/80'
-                        : 'bg-white border-slate-200 hover:border-slate-300 active:bg-slate-50'
+                        ? customColor
+                          ? `${customColor.card} opacity-60`
+                          : 'bg-slate-50/80 border-slate-200/80'
+                        : customColor
+                          ? `${customColor.card} hover:brightness-[0.98]`
+                          : 'bg-white border-slate-200 hover:border-slate-300 active:bg-slate-50'
                     }`}
                   >
                     <span
@@ -276,7 +291,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         >
                           {cat.label}
                         </span>
-                        <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">
+                        <span className="text-[11px] font-medium text-indigo-600 bg-white/80 px-1.5 py-0.5 rounded">
                           오늘 할 일
                         </span>
                         {task.timeHint && (
@@ -290,7 +305,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                       <img
                         src={st.dataUrl}
                         alt={st.name}
-                        className={`w-9 h-9 object-contain shrink-0 transition-opacity ${
+                        className={`w-14 h-14 object-contain shrink-0 transition-opacity ${
                           task.completed ? 'opacity-50' : ''
                         }`}
                       />
@@ -298,8 +313,10 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                     <span
                       className={`text-xs font-bold px-2 py-1 rounded-lg shrink-0 ${
                         task.completed
-                          ? 'bg-slate-100 text-slate-400'
-                          : `${theme.bgSoft} ${theme.text}`
+                          ? 'bg-white/70 text-slate-400'
+                          : customColor
+                            ? 'bg-white/80 text-slate-700'
+                            : `${theme.bgSoft} ${theme.text}`
                       }`}
                     >
                       +{task.points}P
@@ -332,6 +349,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
             <div className="space-y-2">
               {todaySlots.map((slot) => {
                 const meta = TIMETABLE_CATEGORY_META[slot.category];
+                const customColor = slot.color
+                  ? ITEM_COLOR_THEMES[slot.color]
+                  : undefined;
                 const status = getSlotStatus(
                   todayKey,
                   todayKey,
@@ -345,13 +365,19 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                     key={slot.id}
                     className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-opacity ${
                       status === 'current'
-                        ? `${meta.card} ring-2 ${theme.ring}`
+                        ? `${customColor ? customColor.card : meta.card} ring-2 ${theme.ring}`
                         : status === 'past'
-                          ? 'bg-slate-50 border-slate-100 opacity-60'
-                          : 'bg-white border-slate-200'
+                          ? `${customColor ? customColor.card : 'bg-slate-50 border-slate-100'} opacity-55`
+                          : customColor
+                            ? customColor.card
+                            : 'bg-white border-slate-200'
                     }`}
                   >
-                    <div className={`w-1 self-stretch rounded-full shrink-0 ${meta.bar}`} />
+                    <div
+                      className={`w-1.5 self-stretch rounded-full shrink-0 ${
+                        customColor ? customColor.bar : meta.bar
+                      }`}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-slate-800 truncate">
@@ -384,7 +410,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                       <img
                         src={st.dataUrl}
                         alt={st.name}
-                        className="w-10 h-10 object-contain shrink-0"
+                        className="w-14 h-14 object-contain shrink-0"
                       />
                     )}
                   </div>
@@ -458,14 +484,23 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
             <div className="space-y-2">
               {upcomingEvents.slice(0, 5).map((ev) => {
                 const meta = EVENT_CATEGORY_META[ev.category];
+                const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
                 const isToday = isDateInRange(todayKey, ev.date, ev.endDate);
                 const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                 return (
                   <div
                     key={ev.id}
-                    className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50/70 border border-slate-100"
+                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
+                      customColor
+                        ? customColor.card
+                        : 'bg-slate-50/70 border-slate-100'
+                    }`}
                   >
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`} />
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                        customColor ? customColor.bar : meta.dot
+                      }`}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-slate-800 truncate">
@@ -475,7 +510,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                           className={`text-[11px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
                             isToday
                               ? 'bg-rose-100 text-rose-700'
-                              : 'bg-slate-200/70 text-slate-600'
+                              : 'bg-white/80 text-slate-600'
                           }`}
                         >
                           {isToday ? '오늘' : formatKoreanDate(ev.date)}
@@ -496,7 +531,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                       <img
                         src={st.dataUrl}
                         alt={st.name}
-                        className="w-9 h-9 object-contain shrink-0"
+                        className="w-12 h-12 object-contain shrink-0"
                       />
                     )}
                   </div>
@@ -585,6 +620,9 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
         )}
         {daily.routines.map(({ template, completed }) => {
           const st = template.stickerId ? stickerMap.get(template.stickerId) : undefined;
+          const customColor = template.color
+            ? ITEM_COLOR_THEMES[template.color]
+            : undefined;
           return (
             <button
               key={template.id}
@@ -592,15 +630,19 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
               onClick={() => onToggleRoutine(child.id, todayKey, template)}
               className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-xl border text-sm transition-colors ${
                 completed
-                  ? 'bg-slate-50 border-slate-100 text-slate-400'
-                  : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
+                  ? customColor
+                    ? `${customColor.card} opacity-60 text-slate-400`
+                    : 'bg-slate-50 border-slate-100 text-slate-400'
+                  : customColor
+                    ? customColor.card
+                    : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
               }`}
             >
               <span
                 className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
                   completed
                     ? `${theme.bg} border-transparent text-white`
-                    : 'border-slate-300'
+                    : 'border-slate-300 bg-white'
                 }`}
               >
                 {completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -612,10 +654,10 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
                 <img
                   src={st.dataUrl}
                   alt={st.name}
-                  className={`w-7 h-7 object-contain shrink-0 ${completed ? 'opacity-50' : ''}`}
+                  className={`w-11 h-11 object-contain shrink-0 ${completed ? 'opacity-50' : ''}`}
                 />
               )}
-              <span className="text-[11px] font-semibold text-slate-400 shrink-0">
+              <span className="text-[11px] font-semibold text-slate-500 shrink-0">
                 +{template.points}P
               </span>
             </button>
@@ -623,6 +665,7 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
         })}
         {daily.tasks.map((task) => {
           const st = task.stickerId ? stickerMap.get(task.stickerId) : undefined;
+          const customColor = task.color ? ITEM_COLOR_THEMES[task.color] : undefined;
           return (
             <button
               key={task.id}
@@ -630,15 +673,19 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
               onClick={() => onToggleTask(task.id)}
               className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-xl border text-sm transition-colors ${
                 task.completed
-                  ? 'bg-slate-50 border-slate-100 text-slate-400'
-                  : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
+                  ? customColor
+                    ? `${customColor.card} opacity-60 text-slate-400`
+                    : 'bg-slate-50 border-slate-100 text-slate-400'
+                  : customColor
+                    ? customColor.card
+                    : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
               }`}
             >
               <span
                 className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
                   task.completed
                     ? `${theme.bg} border-transparent text-white`
-                    : 'border-slate-300'
+                    : 'border-slate-300 bg-white'
                 }`}
               >
                 {task.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -650,10 +697,10 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
                 <img
                   src={st.dataUrl}
                   alt={st.name}
-                  className={`w-7 h-7 object-contain shrink-0 ${task.completed ? 'opacity-50' : ''}`}
+                  className={`w-11 h-11 object-contain shrink-0 ${task.completed ? 'opacity-50' : ''}`}
                 />
               )}
-              <span className="text-[11px] font-semibold text-indigo-500 shrink-0">
+              <span className="text-[11px] font-semibold text-indigo-600 shrink-0">
                 +{task.points}P
               </span>
             </button>
@@ -669,6 +716,7 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
         ) : (
           todaySlots.map((slot) => {
             const meta = TIMETABLE_CATEGORY_META[slot.category];
+            const customColor = slot.color ? ITEM_COLOR_THEMES[slot.color] : undefined;
             const status = getSlotStatus(
               todayKey,
               todayKey,
@@ -682,10 +730,12 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
                 key={slot.id}
                 className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${
                   status === 'current'
-                    ? `${meta.card} font-bold`
+                    ? `${customColor ? customColor.card : meta.card} font-bold`
                     : status === 'past'
-                      ? 'bg-slate-50 border-slate-100 text-slate-400'
-                      : 'bg-white border-slate-200 text-slate-700'
+                      ? `${customColor ? customColor.card : 'bg-slate-50 border-slate-100'} opacity-55 text-slate-500`
+                      : customColor
+                        ? customColor.card
+                        : 'bg-white border-slate-200 text-slate-700'
                 }`}
               >
                 <span className="truncate flex-1">
@@ -695,7 +745,7 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
                   <img
                     src={st.dataUrl}
                     alt={st.name}
-                    className="w-6 h-6 object-contain shrink-0"
+                    className="w-10 h-10 object-contain shrink-0"
                   />
                 )}
                 {status === 'current' && (

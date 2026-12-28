@@ -1,5 +1,111 @@
 export type ChildColorKey = 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet';
 
+export type ItemColorKey =
+  | 'rose'
+  | 'orange'
+  | 'amber'
+  | 'lime'
+  | 'emerald'
+  | 'teal'
+  | 'sky'
+  | 'indigo'
+  | 'violet'
+  | 'slate';
+
+export interface ItemColorStyle {
+  label: string;
+  swatch: string;
+  card: string;
+  bar: string;
+  chip: string;
+}
+
+export const ITEM_COLOR_KEYS: ItemColorKey[] = [
+  'rose',
+  'orange',
+  'amber',
+  'lime',
+  'emerald',
+  'teal',
+  'sky',
+  'indigo',
+  'violet',
+  'slate',
+];
+
+export const ITEM_COLOR_THEMES: Record<ItemColorKey, ItemColorStyle> = {
+  rose: {
+    label: '로즈',
+    swatch: 'bg-rose-400',
+    card: 'bg-rose-50 border-rose-200 text-rose-950',
+    bar: 'bg-rose-500',
+    chip: 'bg-rose-100 text-rose-900 border-rose-200',
+  },
+  orange: {
+    label: '오렌지',
+    swatch: 'bg-orange-400',
+    card: 'bg-orange-50 border-orange-200 text-orange-950',
+    bar: 'bg-orange-500',
+    chip: 'bg-orange-100 text-orange-900 border-orange-200',
+  },
+  amber: {
+    label: '옐로우',
+    swatch: 'bg-amber-400',
+    card: 'bg-amber-50 border-amber-200 text-amber-950',
+    bar: 'bg-amber-500',
+    chip: 'bg-amber-100 text-amber-900 border-amber-200',
+  },
+  lime: {
+    label: '라임',
+    swatch: 'bg-lime-400',
+    card: 'bg-lime-50 border-lime-200 text-lime-950',
+    bar: 'bg-lime-500',
+    chip: 'bg-lime-100 text-lime-900 border-lime-200',
+  },
+  emerald: {
+    label: '그린',
+    swatch: 'bg-emerald-400',
+    card: 'bg-emerald-50 border-emerald-200 text-emerald-950',
+    bar: 'bg-emerald-500',
+    chip: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+  },
+  teal: {
+    label: '민트',
+    swatch: 'bg-teal-400',
+    card: 'bg-teal-50 border-teal-200 text-teal-950',
+    bar: 'bg-teal-500',
+    chip: 'bg-teal-100 text-teal-900 border-teal-200',
+  },
+  sky: {
+    label: '하늘',
+    swatch: 'bg-sky-400',
+    card: 'bg-sky-50 border-sky-200 text-sky-950',
+    bar: 'bg-sky-500',
+    chip: 'bg-sky-100 text-sky-900 border-sky-200',
+  },
+  indigo: {
+    label: '블루',
+    swatch: 'bg-indigo-400',
+    card: 'bg-indigo-50 border-indigo-200 text-indigo-950',
+    bar: 'bg-indigo-500',
+    chip: 'bg-indigo-100 text-indigo-900 border-indigo-200',
+  },
+  violet: {
+    label: '퍼플',
+    swatch: 'bg-violet-400',
+    card: 'bg-violet-50 border-violet-200 text-violet-950',
+    bar: 'bg-violet-500',
+    chip: 'bg-violet-100 text-violet-900 border-violet-200',
+  },
+  slate: {
+    label: '그레이',
+    swatch: 'bg-slate-400',
+    card: 'bg-slate-100 border-slate-300 text-slate-900',
+    bar: 'bg-slate-500',
+    chip: 'bg-slate-200 text-slate-800 border-slate-300',
+  },
+};
+
 export interface ChildProfile {
   id: string;
   name: string;
@@ -26,6 +132,7 @@ export interface RoutineTemplate {
   /** 0=일, 1=월, 2=화, 3=수, 4=목, 5=금, 6=토. 빈 배열이면 매일 반복 */
   daysOfWeek: number[];
   timeHint?: string;
+  color?: ItemColorKey;
   stickerId?: string;
   active: boolean;
   updatedAt: string;
@@ -50,6 +157,7 @@ export interface TodoTask {
   category: TaskCategory;
   points: number;
   timeHint?: string;
+  color?: ItemColorKey;
   stickerId?: string;
   completed: boolean;
   completedAt?: string;
@@ -74,6 +182,7 @@ export interface TimetableSlot {
   location?: string;
   category: TimetableCategory;
   note?: string;
+  color?: ItemColorKey;
   stickerId?: string;
   updatedAt: string;
 }
@@ -90,6 +199,7 @@ export interface CalendarEvent {
   endTime?: string;
   category: EventCategory;
   memo?: string;
+  color?: ItemColorKey;
   stickerId?: string;
   updatedAt: string;
 }

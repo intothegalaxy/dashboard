@@ -10,6 +10,7 @@ import {
   CHILD_COLOR_THEMES,
   DashboardData,
   EVENT_CATEGORY_META,
+  ITEM_COLOR_THEMES,
   RoutineTemplate,
   TIMETABLE_CATEGORY_META,
 } from '../types/dashboard';
@@ -180,13 +181,16 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <div className="text-xs font-semibold text-slate-400">특별 일정</div>
                 {getEventsForDate(cursorDate).map((ev) => {
                   const meta = EVENT_CATEGORY_META[ev.category];
+                  const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
                   const owner =
                     ev.scope === 'family' ? '가족' : childMap.get(ev.scope)?.name || '';
                   const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                   return (
                     <div
                       key={ev.id}
-                      className={`p-2.5 rounded-xl border text-sm flex items-center gap-2.5 ${meta.chip}`}
+                      className={`p-2.5 rounded-xl border text-sm flex items-center gap-2.5 ${
+                        customColor ? customColor.card : meta.chip
+                      }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
@@ -206,7 +210,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         <img
                           src={st.dataUrl}
                           alt={st.name}
-                          className="w-10 h-10 object-contain shrink-0"
+                          className="w-14 h-14 object-contain shrink-0"
                         />
                       )}
                     </div>
@@ -225,15 +229,24 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               ) : (
                 getSlotsForDate(cursorDate).map((slot) => {
                   const meta = TIMETABLE_CATEGORY_META[slot.category];
+                  const customColor = slot.color
+                    ? ITEM_COLOR_THEMES[slot.color]
+                    : undefined;
                   const owner =
                     slot.childId === 'all' ? '공통' : childMap.get(slot.childId)?.name;
                   const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
                   return (
                     <div
                       key={slot.id}
-                      className="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-white"
+                      className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
+                        customColor ? customColor.card : 'border-slate-200 bg-white'
+                      }`}
                     >
-                      <div className={`w-1 self-stretch rounded-full shrink-0 ${meta.bar}`} />
+                      <div
+                        className={`w-1.5 self-stretch rounded-full shrink-0 ${
+                          customColor ? customColor.bar : meta.bar
+                        }`}
+                      />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold text-slate-800 truncate">
@@ -252,7 +265,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         <img
                           src={st.dataUrl}
                           alt={st.name}
-                          className="w-9 h-9 object-contain shrink-0"
+                          className="w-14 h-14 object-contain shrink-0"
                         />
                       )}
                     </div>
@@ -287,18 +300,25 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         const st = template.stickerId
                           ? stickerMap.get(template.stickerId)
                           : undefined;
+                        const customColor = template.color
+                          ? ITEM_COLOR_THEMES[template.color]
+                          : undefined;
                         return (
                           <button
                             key={template.id}
                             type="button"
                             onClick={() => onToggleRoutine(cid, cursorDate, template)}
-                            className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50"
+                            className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                              customColor
+                                ? `${customColor.card} ${completed ? 'opacity-60' : ''}`
+                                : 'border-slate-200 hover:bg-slate-50'
+                            }`}
                           >
                             <span
                               className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
                                 completed
                                   ? `${theme.bg} border-transparent text-white`
-                                  : 'border-slate-300'
+                                  : 'border-slate-300 bg-white'
                               }`}
                             >
                               {completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -314,12 +334,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                               <img
                                 src={st.dataUrl}
                                 alt={st.name}
-                                className={`w-8 h-8 object-contain shrink-0 ${
+                                className={`w-12 h-12 object-contain shrink-0 ${
                                   completed ? 'opacity-50' : ''
                                 }`}
                               />
                             )}
-                            <span className="text-xs text-slate-400 shrink-0">
+                            <span className="text-xs text-slate-500 shrink-0">
                               +{template.points}P
                             </span>
                           </button>
@@ -329,18 +349,25 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         const st = task.stickerId
                           ? stickerMap.get(task.stickerId)
                           : undefined;
+                        const customColor = task.color
+                          ? ITEM_COLOR_THEMES[task.color]
+                          : undefined;
                         return (
                           <button
                             key={task.id}
                             type="button"
                             onClick={() => onToggleTask(task.id)}
-                            className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50"
+                            className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                              customColor
+                                ? `${customColor.card} ${task.completed ? 'opacity-60' : ''}`
+                                : 'border-slate-200 hover:bg-slate-50'
+                            }`}
                           >
                             <span
                               className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
                                 task.completed
                                   ? `${theme.bg} border-transparent text-white`
-                                  : 'border-slate-300'
+                                  : 'border-slate-300 bg-white'
                               }`}
                             >
                               {task.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -358,12 +385,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                               <img
                                 src={st.dataUrl}
                                 alt={st.name}
-                                className={`w-8 h-8 object-contain shrink-0 ${
+                                className={`w-12 h-12 object-contain shrink-0 ${
                                   task.completed ? 'opacity-50' : ''
                                 }`}
                               />
                             )}
-                            <span className="text-xs text-indigo-500 shrink-0">
+                            <span className="text-xs text-indigo-600 shrink-0">
                               +{task.points}P
                             </span>
                           </button>
@@ -444,18 +471,21 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 {/* Special Events */}
                 {events.map((ev) => {
                   const meta = EVENT_CATEGORY_META[ev.category];
+                  const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
                   const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                   return (
                     <div
                       key={ev.id}
-                      className={`px-2 py-1 rounded-lg border text-[11px] font-semibold leading-tight flex items-center gap-1.5 ${meta.chip}`}
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold leading-tight flex items-center gap-1.5 ${
+                        customColor ? customColor.chip : meta.chip
+                      }`}
                     >
                       <span className="min-w-0 flex-1 truncate">{ev.title}</span>
                       {st && (
                         <img
                           src={st.dataUrl}
                           alt={st.name}
-                          className="w-5 h-5 object-contain shrink-0"
+                          className="w-9 h-9 object-contain shrink-0"
                         />
                       )}
                     </div>
@@ -466,6 +496,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <div className="space-y-1.5 flex-1">
                   {slots.map((slot) => {
                     const meta = TIMETABLE_CATEGORY_META[slot.category];
+                    const customColor = slot.color
+                      ? ITEM_COLOR_THEMES[slot.color]
+                      : undefined;
                     const childLabel =
                       selectedChildId === 'both' && slot.childId !== 'all'
                         ? childMap.get(slot.childId)?.name
@@ -474,7 +507,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     return (
                       <div
                         key={slot.id}
-                        className={`p-1.5 rounded-lg border text-[11px] leading-snug flex items-center gap-1.5 ${meta.card}`}
+                        className={`p-1.5 rounded-lg border text-[11px] leading-snug flex items-center gap-1.5 ${
+                          customColor ? customColor.card : meta.card
+                        }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="font-bold truncate">{slot.title}</div>
@@ -487,7 +522,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           <img
                             src={st.dataUrl}
                             alt={st.name}
-                            className="w-6 h-6 object-contain shrink-0"
+                            className="w-9 h-9 object-contain shrink-0"
                           />
                         )}
                       </div>
@@ -562,17 +597,22 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     <div className="mt-1 space-y-0.5 w-full overflow-hidden">
                       {events.slice(0, 2).map((ev) => {
                         const meta = EVENT_CATEGORY_META[ev.category];
+                        const customColor = ev.color
+                          ? ITEM_COLOR_THEMES[ev.color]
+                          : undefined;
                         const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                         return (
                           <div
                             key={ev.id}
-                            className={`text-[10px] font-medium px-1 py-0.5 rounded border flex items-center gap-1 ${meta.chip}`}
+                            className={`text-[10px] font-medium px-1 py-0.5 rounded border flex items-center gap-1 ${
+                              customColor ? customColor.chip : meta.chip
+                            }`}
                           >
                             {st && (
                               <img
                                 src={st.dataUrl}
                                 alt={st.name}
-                                className="w-3.5 h-3.5 object-contain shrink-0"
+                                className="w-6 h-6 object-contain shrink-0"
                               />
                             )}
                             <span className="truncate flex-1">{ev.title}</span>
@@ -614,11 +654,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               ) : (
                 getEventsForDate(cursorDate).map((ev) => {
                   const meta = EVENT_CATEGORY_META[ev.category];
+                  const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
                   const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                   return (
                     <div
                       key={ev.id}
-                      className={`p-2.5 rounded-xl border text-xs flex items-center gap-2.5 ${meta.chip}`}
+                      className={`p-2.5 rounded-xl border text-xs flex items-center gap-2.5 ${
+                        customColor ? customColor.card : meta.chip
+                      }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="font-bold">{ev.title}</div>
@@ -628,7 +671,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         <img
                           src={st.dataUrl}
                           alt={st.name}
-                          className="w-9 h-9 object-contain shrink-0"
+                          className="w-14 h-14 object-contain shrink-0"
                         />
                       )}
                     </div>
@@ -644,22 +687,29 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               ) : (
                 getSlotsForDate(cursorDate).map((slot) => {
                   const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
+                  const customColor = slot.color
+                    ? ITEM_COLOR_THEMES[slot.color]
+                    : undefined;
                   return (
                     <div
                       key={slot.id}
-                      className="flex items-center justify-between gap-2 text-xs py-1 text-slate-700"
+                      className={`flex items-center justify-between gap-2 text-xs px-2 py-1.5 rounded-lg border ${
+                        customColor
+                          ? customColor.card
+                          : 'border-transparent text-slate-700'
+                      }`}
                     >
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
                         {st && (
                           <img
                             src={st.dataUrl}
                             alt={st.name}
-                            className="w-5 h-5 object-contain shrink-0"
+                            className="w-9 h-9 object-contain shrink-0"
                           />
                         )}
                         <span className="font-medium truncate">{slot.title}</span>
                       </div>
-                      <span className="text-slate-400 shrink-0">
+                      <span className="text-slate-500 shrink-0">
                         {slot.startTime}–{slot.endTime}
                       </span>
                     </div>
