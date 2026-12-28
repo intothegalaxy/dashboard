@@ -112,3 +112,12 @@ export function getDailyItemsForChild(
 
   return { routines, tasks, completedCount, totalCount };
 }
+
+export function isDateCompletedForChild(
+  data: DashboardData,
+  childId: string,
+  dateKey: string
+): boolean {
+  const daily = getDailyItemsForChild(data, childId, dateKey);
+  return daily.totalCount > 0 && daily.completedCount === daily.totalCount;
+}

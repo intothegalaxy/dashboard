@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Clock,
   Calendar as CalendarIcon,
+  Sticker,
 } from 'lucide-react';
 import {
   CHILD_COLOR_THEMES,
@@ -27,7 +28,7 @@ import {
   timeToMinutes,
   toDateKey,
 } from '../utils/date';
-import { getDailyItemsForChild } from '../utils/points';
+import { getDailyItemsForChild, isDateCompletedForChild } from '../utils/points';
 
 type ScheduleMode = 'daily' | 'weekly' | 'monthly';
 
@@ -37,6 +38,7 @@ interface ScheduleViewProps {
   selectedChildId: string | 'both';
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
+  onOpenCompletionSticker: (childId: string, dateKey: string) => void;
 }
 
 export const ScheduleView: React.FC<ScheduleViewProps> = ({
@@ -45,6 +47,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   selectedChildId,
   onToggleRoutine,
   onToggleTask,
+  onOpenCompletionSticker,
 }) => {
   const [mode, setMode] = useState<ScheduleMode>('weekly');
   const [cursorDate, setCursorDate] = useState<string>(todayKey);
@@ -63,6 +66,30 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     () => new Map(data.stickers.map((s) => [s.id, s])),
     [data.stickers]
   );
+
+  /** Only returns stickers for children who 100% completed all tasks on `dateKey` */
+  const getCompletedStickersForDate = (dateKey: string) => {
+    const result: {
+      childId: string;
+      childName: string;
+      sticker: DashboardData['stickers'][number];
+    }[] = [];
+    for (const cid of activeChildIds) {
+      if (!isDateCompletedForChild(data, cid, dateKey)) continue;
+      const placed = data.placedStickers.find(
+        (p) => p.childId === cid && p.date === dateKey
+      );
+      if (!placed) continue;
+      const sticker = stickerMap.get(placed.stickerId);
+      if (!sticker) continue;
+      result.push({
+        childId: cid,
+        childName: childMap.get(cid)?.name || '',
+        sticker,
+      });
+    }
+    return result;
+  };
 
   const moveCursor = (dir: -1 | 1) => {
     if (mode === 'daily') {
@@ -184,34 +211,24 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
                   const owner =
                     ev.scope === 'family' ? '가족' : childMap.get(ev.scope)?.name || '';
-                  const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                   return (
                     <div
                       key={ev.id}
-                      className={`p-2.5 rounded-xl border text-sm flex items-center gap-2.5 ${
+                      className={`p-2.5 rounded-xl border text-sm ${
                         customColor ? customColor.card : meta.chip
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold truncate">{ev.title}</span>
-                          <span className="text-[11px] font-semibold opacity-80 shrink-0">
-                            {owner}
-                          </span>
-                        </div>
-                        {(ev.startTime || ev.memo) && (
-                          <div className="text-xs opacity-80 mt-0.5">
-                            {ev.startTime && `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''} `}
-                            {ev.memo}
-                          </div>
-                        )}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold truncate">{ev.title}</span>
+                        <span className="text-[11px] font-semibold opacity-80 shrink-0">
+                          {owner}
+                        </span>
                       </div>
-                      {st && (
-                        <img
-                          src={st.dataUrl}
-                          alt={st.name}
-                          className="w-14 h-14 object-contain shrink-0"
-                        />
+                      {(ev.startTime || ev.memo) && (
+                        <div className="text-xs opacity-80 mt-0.5">
+                          {ev.startTime && `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''} `}
+                          {ev.memo}
+                        </div>
                       )}
                     </div>
                   );
@@ -234,7 +251,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     : undefined;
                   const owner =
                     slot.childId === 'all' ? '공통' : childMap.get(slot.childId)?.name;
-                  const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
                   return (
                     <div
                       key={slot.id}
@@ -261,13 +277,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           {slot.location ? ` · ${slot.location}` : ''}
                         </div>
                       </div>
-                      {st && (
-                        <img
-                          src={st.dataUrl}
-                          alt={st.name}
-                          className="w-14 h-14 object-contain shrink-0"
-                        />
-                      )}
                     </div>
                   );
                 })
@@ -284,22 +293,49 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               if (!child) return null;
               const theme = CHILD_COLOR_THEMES[child.color];
               const daily = getDailyItemsForChild(data, cid, cursorDate);
+              const isAllDone =
+                daily.totalCount > 0 && daily.completedCount === daily.totalCount;
+              const placed = data.placedStickers.find(
+                (p) => p.childId === cid && p.date === cursorDate
+              );
+              const doneSticker =
+                isAllDone && placed ? stickerMap.get(placed.stickerId) : undefined;
               return (
                 <div key={cid} className="space-y-2">
-                  {activeChildIds.length > 1 && (
+                  <div className="flex items-center justify-between gap-2">
                     <div className="text-xs font-bold text-slate-600 flex items-center gap-1">
                       <span>{child.emoji}</span> {child.name} ({daily.completedCount}/
                       {daily.totalCount})
                     </div>
-                  )}
+                    {isAllDone && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCompletionSticker(cid, cursorDate)}
+                        className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold inline-flex items-center gap-1.5"
+                      >
+                        {doneSticker ? (
+                          <>
+                            <img
+                              src={doneSticker.dataUrl}
+                              alt={doneSticker.name}
+                              className="w-8 h-8 object-contain"
+                            />
+                            <span>스티커 변경</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sticker className="w-3.5 h-3.5" />
+                            <span>완료 스티커 고르기</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                   {daily.totalCount === 0 ? (
                     <p className="text-xs text-slate-400">할 일이 없습니다.</p>
                   ) : (
                     <div className="space-y-1.5">
                       {daily.routines.map(({ template, completed }) => {
-                        const st = template.stickerId
-                          ? stickerMap.get(template.stickerId)
-                          : undefined;
                         const customColor = template.color
                           ? ITEM_COLOR_THEMES[template.color]
                           : undefined;
@@ -330,15 +366,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                             >
                               {template.title}
                             </span>
-                            {st && (
-                              <img
-                                src={st.dataUrl}
-                                alt={st.name}
-                                className={`w-12 h-12 object-contain shrink-0 ${
-                                  completed ? 'opacity-50' : ''
-                                }`}
-                              />
-                            )}
                             <span className="text-xs text-slate-500 shrink-0">
                               +{template.points}P
                             </span>
@@ -346,9 +373,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         );
                       })}
                       {daily.tasks.map((task) => {
-                        const st = task.stickerId
-                          ? stickerMap.get(task.stickerId)
-                          : undefined;
                         const customColor = task.color
                           ? ITEM_COLOR_THEMES[task.color]
                           : undefined;
@@ -381,15 +405,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                             >
                               {task.title}
                             </span>
-                            {st && (
-                              <img
-                                src={st.dataUrl}
-                                alt={st.name}
-                                className={`w-12 h-12 object-contain shrink-0 ${
-                                  task.completed ? 'opacity-50' : ''
-                                }`}
-                              />
-                            )}
                             <span className="text-xs text-indigo-600 shrink-0">
                               +{task.points}P
                             </span>
@@ -414,6 +429,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             const dow = d.getDay();
             const slots = getSlotsForDate(dk);
             const events = getEventsForDate(dk);
+            const doneStickers = getCompletedStickersForDate(dk);
 
             const taskSummary = activeChildIds.reduce(
               (acc, cid) => {
@@ -468,26 +484,33 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   )}
                 </button>
 
+                {/* Completion Stickers (only if 100% done) */}
+                {doneStickers.length > 0 && (
+                  <div className="flex items-center justify-center gap-1.5 py-1 rounded-xl bg-amber-50/70 border border-amber-100">
+                    {doneStickers.map((entry) => (
+                      <img
+                        key={entry.childId}
+                        src={entry.sticker.dataUrl}
+                        alt={`${entry.childName} 완료 스티커`}
+                        title={`${entry.childName} 완료 스티커`}
+                        className="w-10 h-10 object-contain"
+                      />
+                    ))}
+                  </div>
+                )}
+
                 {/* Special Events */}
                 {events.map((ev) => {
                   const meta = EVENT_CATEGORY_META[ev.category];
                   const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
-                  const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                   return (
                     <div
                       key={ev.id}
-                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold leading-tight flex items-center gap-1.5 ${
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold leading-tight truncate ${
                         customColor ? customColor.chip : meta.chip
                       }`}
                     >
-                      <span className="min-w-0 flex-1 truncate">{ev.title}</span>
-                      {st && (
-                        <img
-                          src={st.dataUrl}
-                          alt={st.name}
-                          className="w-9 h-9 object-contain shrink-0"
-                        />
-                      )}
+                      {ev.title}
                     </div>
                   );
                 })}
@@ -503,28 +526,18 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       selectedChildId === 'both' && slot.childId !== 'all'
                         ? childMap.get(slot.childId)?.name
                         : null;
-                    const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
                     return (
                       <div
                         key={slot.id}
-                        className={`p-1.5 rounded-lg border text-[11px] leading-snug flex items-center gap-1.5 ${
+                        className={`p-1.5 rounded-lg border text-[11px] leading-snug ${
                           customColor ? customColor.card : meta.card
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="font-bold truncate">{slot.title}</div>
-                          <div className="opacity-75 text-[10px] flex items-center justify-between">
-                            <span>{slot.startTime}</span>
-                            {childLabel && <span>{childLabel}</span>}
-                          </div>
+                        <div className="font-bold truncate">{slot.title}</div>
+                        <div className="opacity-75 text-[10px] flex items-center justify-between">
+                          <span>{slot.startTime}</span>
+                          {childLabel && <span>{childLabel}</span>}
                         </div>
-                        {st && (
-                          <img
-                            src={st.dataUrl}
-                            alt={st.name}
-                            className="w-9 h-9 object-contain shrink-0"
-                          />
-                        )}
                       </div>
                     );
                   })}
@@ -565,6 +578,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 const isSelected = dateKey === cursorDate;
                 const dayNum = parseDateKey(dateKey).getDate();
                 const events = getEventsForDate(dateKey);
+                const doneStickers = getCompletedStickersForDate(dateKey);
                 const specialTasksCount = data.tasks.filter(
                   (t) => t.date === dateKey && activeChildIds.includes(t.childId)
                 ).length;
@@ -574,7 +588,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     key={dateKey}
                     type="button"
                     onClick={() => setCursorDate(dateKey)}
-                    className={`min-h-[62px] sm:min-h-[76px] p-1.5 rounded-xl border text-left flex flex-col transition-colors ${
+                    className={`min-h-[74px] sm:min-h-[92px] p-1.5 rounded-xl border text-left flex flex-col transition-colors ${
                       isSelected
                         ? 'border-indigo-500 bg-indigo-50/40'
                         : 'border-slate-100 hover:bg-slate-50'
@@ -594,28 +608,37 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                       )}
                     </div>
-                    <div className="mt-1 space-y-0.5 w-full overflow-hidden">
+                    {doneStickers.length > 0 && (
+                      <div className="flex items-center justify-center gap-0.5 my-1 w-full">
+                        {doneStickers.map((entry) => (
+                          <img
+                            key={entry.childId}
+                            src={entry.sticker.dataUrl}
+                            alt={`${entry.childName} 완료`}
+                            title={`${entry.childName} 할 일 완료 스티커`}
+                            className={
+                              doneStickers.length === 1
+                                ? 'w-10 h-10 sm:w-12 sm:h-12 object-contain'
+                                : 'w-7 h-7 sm:w-9 sm:h-9 object-contain'
+                            }
+                          />
+                        ))}
+                      </div>
+                    )}
+                    <div className="mt-auto space-y-0.5 w-full overflow-hidden">
                       {events.slice(0, 2).map((ev) => {
                         const meta = EVENT_CATEGORY_META[ev.category];
                         const customColor = ev.color
                           ? ITEM_COLOR_THEMES[ev.color]
                           : undefined;
-                        const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                         return (
                           <div
                             key={ev.id}
-                            className={`text-[10px] font-medium px-1 py-0.5 rounded border flex items-center gap-1 ${
+                            className={`text-[10px] font-medium px-1 py-0.5 rounded border truncate ${
                               customColor ? customColor.chip : meta.chip
                             }`}
                           >
-                            {st && (
-                              <img
-                                src={st.dataUrl}
-                                alt={st.name}
-                                className="w-6 h-6 object-contain shrink-0"
-                              />
-                            )}
-                            <span className="truncate flex-1">{ev.title}</span>
+                            {ev.title}
                           </div>
                         );
                       })}
@@ -647,7 +670,69 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </button>
             </div>
 
-            <div className="space-y-2">
+            {/* Completion Stickers for Selected Date */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-slate-400">할 일 완료 스티커</div>
+              {activeChildIds.map((cid) => {
+                const child = childMap.get(cid);
+                if (!child) return null;
+                const daily = getDailyItemsForChild(data, cid, cursorDate);
+                const isAllDone =
+                  daily.totalCount > 0 && daily.completedCount === daily.totalCount;
+                const placed = data.placedStickers.find(
+                  (p) => p.childId === cid && p.date === cursorDate
+                );
+                const doneSticker =
+                  isAllDone && placed ? stickerMap.get(placed.stickerId) : undefined;
+                return (
+                  <div
+                    key={cid}
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-700">
+                        {child.emoji} {child.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {daily.totalCount === 0
+                          ? '등록된 할 일 없음'
+                          : isAllDone
+                            ? '할 일 100% 완료!'
+                            : `${daily.completedCount}/${daily.totalCount} 완료 (미완료)`}
+                      </div>
+                    </div>
+                    {isAllDone ? (
+                      doneSticker ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenCompletionSticker(cid, cursorDate)}
+                          className="flex items-center gap-1.5 p-1 rounded-xl bg-white border border-amber-200 shrink-0"
+                          title="완료 스티커 변경"
+                        >
+                          <img
+                            src={doneSticker.dataUrl}
+                            alt={doneSticker.name}
+                            className="w-12 h-12 object-contain"
+                          />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onOpenCompletionSticker(cid, cursorDate)}
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-500 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+                        >
+                          <Sticker className="w-3.5 h-3.5" /> 스티커 고르기
+                        </button>
+                      )
+                    ) : (
+                      <span className="text-[11px] text-slate-400 shrink-0">스티커 없음</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-slate-100">
               <div className="text-xs font-semibold text-slate-400">일정</div>
               {getEventsForDate(cursorDate).length === 0 ? (
                 <p className="text-xs text-slate-400">등록된 일정이 없습니다.</p>
@@ -655,25 +740,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 getEventsForDate(cursorDate).map((ev) => {
                   const meta = EVENT_CATEGORY_META[ev.category];
                   const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
-                  const st = ev.stickerId ? stickerMap.get(ev.stickerId) : undefined;
                   return (
                     <div
                       key={ev.id}
-                      className={`p-2.5 rounded-xl border text-xs flex items-center gap-2.5 ${
+                      className={`p-2.5 rounded-xl border text-xs ${
                         customColor ? customColor.card : meta.chip
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="font-bold">{ev.title}</div>
-                        {ev.memo && <div className="mt-0.5 opacity-80">{ev.memo}</div>}
-                      </div>
-                      {st && (
-                        <img
-                          src={st.dataUrl}
-                          alt={st.name}
-                          className="w-14 h-14 object-contain shrink-0"
-                        />
-                      )}
+                      <div className="font-bold">{ev.title}</div>
+                      {ev.memo && <div className="mt-0.5 opacity-80">{ev.memo}</div>}
                     </div>
                   );
                 })
@@ -686,7 +761,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <p className="text-xs text-slate-400">시간표 없음</p>
               ) : (
                 getSlotsForDate(cursorDate).map((slot) => {
-                  const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
                   const customColor = slot.color
                     ? ITEM_COLOR_THEMES[slot.color]
                     : undefined;
@@ -699,16 +773,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           : 'border-transparent text-slate-700'
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        {st && (
-                          <img
-                            src={st.dataUrl}
-                            alt={st.name}
-                            className="w-9 h-9 object-contain shrink-0"
-                          />
-                        )}
-                        <span className="font-medium truncate">{slot.title}</span>
-                      </div>
+                      <span className="font-medium truncate">{slot.title}</span>
                       <span className="text-slate-500 shrink-0">
                         {slot.startTime}–{slot.endTime}
                       </span>

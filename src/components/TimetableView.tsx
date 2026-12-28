@@ -44,11 +44,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     [data.children]
   );
 
-  const stickerMap = useMemo(
-    () => new Map(data.stickers.map((s) => [s.id, s])),
-    [data.stickers]
-  );
-
   const slotsByDay = useMemo(() => {
     const map = new Map<number, typeof data.timetable>();
     for (let d = 0; d < 7; d++) map.set(d, []);
@@ -159,39 +154,29 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                       slot.childId === 'all'
                         ? '공통'
                         : childMap.get(slot.childId)?.name;
-                    const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
                     return (
                       <div
                         key={slot.id}
-                        className={`p-2 rounded-xl border flex items-center gap-2 ${
+                        className={`p-2 rounded-xl border ${
                           customColor ? customColor.card : meta.card
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-semibold opacity-75">
-                            {slot.startTime}–{slot.endTime}
-                          </div>
-                          <div className="text-xs font-bold mt-0.5 leading-snug">
-                            {slot.title}
-                          </div>
-                          <div className="flex items-center justify-between text-[10px] opacity-80 mt-1 gap-1">
-                            {slot.location ? (
-                              <span className="truncate">{slot.location}</span>
-                            ) : (
-                              <span />
-                            )}
-                            {selectedChildId === 'both' && owner && (
-                              <span className="font-semibold shrink-0">{owner}</span>
-                            )}
-                          </div>
+                        <div className="text-[11px] font-semibold opacity-75">
+                          {slot.startTime}–{slot.endTime}
                         </div>
-                        {st && (
-                          <img
-                            src={st.dataUrl}
-                            alt={st.name}
-                            className="w-12 h-12 object-contain shrink-0"
-                          />
-                        )}
+                        <div className="text-xs font-bold mt-0.5 leading-snug">
+                          {slot.title}
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] opacity-80 mt-1 gap-1">
+                          {slot.location ? (
+                            <span className="truncate">{slot.location}</span>
+                          ) : (
+                            <span />
+                          )}
+                          {selectedChildId === 'both' && owner && (
+                            <span className="font-semibold shrink-0">{owner}</span>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -250,7 +235,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                 : undefined;
               const owner =
                 slot.childId === 'all' ? '공통' : childMap.get(slot.childId)?.name;
-              const st = slot.stickerId ? stickerMap.get(slot.stickerId) : undefined;
               return (
                 <div
                   key={slot.id}
@@ -288,13 +272,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                       )}
                     </div>
                   </div>
-                  {st && (
-                    <img
-                      src={st.dataUrl}
-                      alt={st.name}
-                      className="w-14 h-14 object-contain shrink-0"
-                    />
-                  )}
                 </div>
               );
             })

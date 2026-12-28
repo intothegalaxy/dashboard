@@ -43,7 +43,7 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
               {title}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              일정 옆에 조화롭게 표시할 스티커를 골라주세요
+              오늘 할 일을 모두 완료했어요! 달력에 붙일 스티커를 골라주세요
             </p>
           </div>
           <button
@@ -125,11 +125,11 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
             <div className="py-10 px-4 text-center space-y-2 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
               <ImagePlus className="w-8 h-8 text-slate-400 mx-auto" />
               <div className="text-sm font-bold text-slate-700">
-                먼저 스티커 탭에서 이미지를 올려주세요
+                아직 등록된 스티커가 없어요
               </div>
               <p className="text-xs text-slate-500 leading-relaxed">
-                부모 모드 상단의 <b>스티커</b> 탭에서 폴더를 만들고 이미지를
-                업로드하면 여기서 바로 선택할 수 있어요.
+                부모 모드 → <b>스티커</b> 탭에서 이미지를 먼저 올려주시면
+                완료한 날에 여기서 스티커를 골라 붙일 수 있어요!
               </p>
             </div>
           ) : filteredStickers.length === 0 ? (

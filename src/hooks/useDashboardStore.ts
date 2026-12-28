@@ -564,6 +564,57 @@ export function useDashboardStore() {
     [mutate]
   );
 
+  const setCompletionSticker = useCallback(
+    (childId: string, date: string, stickerId: string | undefined) => {
+      mutate((prev, nowIso) => {
+        const deterministicId = `cs_${date}_${childId}`;
+        const existingMatches = prev.placedStickers.filter(
+          (p) => p.childId === childId && p.date === date
+        );
+        const nextDeleted = { ...prev.deletedIds };
+
+        if (!stickerId) {
+          for (const m of existingMatches) {
+            nextDeleted[m.id] = nowIso;
+          }
+          return {
+            ...prev,
+            placedStickers: prev.placedStickers.filter(
+              (p) => !(p.childId === childId && p.date === date)
+            ),
+            deletedIds: nextDeleted,
+          };
+        }
+
+        // Remove any legacy duplicate ids for this (childId, date)
+        for (const m of existingMatches) {
+          if (m.id !== deterministicId) {
+            nextDeleted[m.id] = nowIso;
+          }
+        }
+
+        const entry: PlacedSticker = {
+          id: deterministicId,
+          childId,
+          date,
+          stickerId,
+          createdAt: existingMatches[0]?.createdAt || nowIso,
+          updatedAt: nowIso,
+        };
+
+        const withoutCurrent = prev.placedStickers.filter(
+          (p) => !(p.childId === childId && p.date === date)
+        );
+        return {
+          ...prev,
+          placedStickers: [...withoutCurrent, entry],
+          deletedIds: nextDeleted,
+        };
+      });
+    },
+    [mutate]
+  );
+
   const placeSticker = useCallback(
     (childId: string, date: string, stickerId: string) => {
       mutate((prev, nowIso) => {
@@ -701,6 +752,7 @@ export function useDashboardStore() {
     addStickers,
     moveStickerToFolder,
     deleteSticker,
+    setCompletionSticker,
     placeSticker,
     removePlacedSticker,
     resetToSampleData,

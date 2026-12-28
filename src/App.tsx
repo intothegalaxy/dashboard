@@ -21,7 +21,10 @@ import { TimetableView } from './components/TimetableView';
 import { RewardsView } from './components/RewardsView';
 import { PinModal } from './components/PinModal';
 import { ParentPanel } from './components/ParentPanel';
+import { StickerPickerModal } from './components/StickerPickerModal';
 import { decodeSetupCode } from './services/gistSync';
+import { getDailyItemsForChild, getRoutineCompletionKey } from './utils/points';
+import { RoutineTemplate } from './types/dashboard';
 
 type MainTab = 'today' | 'schedule' | 'timetable' | 'rewards';
 
@@ -52,6 +55,56 @@ export default function App() {
   const [parentMode, setParentMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pendingSetupCode, setPendingSetupCode] = useState<string | null>(null);
+  const [completionStickerTarget, setCompletionStickerTarget] = useState<{
+    childId: string;
+    dateKey: string;
+  } | null>(null);
+
+  const maybeOpenStickerOnComplete = (childId: string, dateKey: string) => {
+    if (data.stickers.length === 0) return;
+    const alreadyHas = data.placedStickers.some(
+      (p) => p.childId === childId && p.date === dateKey
+    );
+    if (!alreadyHas) {
+      setCompletionStickerTarget({ childId, dateKey });
+    }
+  };
+
+  const handleToggleRoutine = (
+    childId: string,
+    dateKey: string,
+    routine: RoutineTemplate
+  ) => {
+    const key = getRoutineCompletionKey(dateKey, childId, routine.id);
+    const wasCompleted = Boolean(data.routineCompletions[key]?.completed);
+    const dailyBefore = getDailyItemsForChild(data, childId, dateKey);
+    store.toggleRoutine(childId, dateKey, routine);
+    if (
+      !wasCompleted &&
+      dailyBefore.totalCount > 0 &&
+      dailyBefore.completedCount + 1 === dailyBefore.totalCount
+    ) {
+      maybeOpenStickerOnComplete(childId, dateKey);
+    }
+  };
+
+  const handleToggleTask = (taskId: string) => {
+    const target = data.tasks.find((t) => t.id === taskId);
+    const wasCompleted = Boolean(target?.completed);
+    const dailyBefore = target
+      ? getDailyItemsForChild(data, target.childId, target.date)
+      : null;
+    store.toggleTask(taskId);
+    if (
+      target &&
+      !wasCompleted &&
+      dailyBefore &&
+      dailyBefore.totalCount > 0 &&
+      dailyBefore.completedCount + 1 === dailyBefore.totalCount
+    ) {
+      maybeOpenStickerOnComplete(target.childId, target.date);
+    }
+  };
 
   // Live clock & automatic midnight rollover for SM-T380 always-on display
   useEffect(() => {
@@ -333,12 +386,15 @@ export default function App() {
             todayKey={todayKey}
             now={now}
             selectedChildId={selectedChildId}
-            onToggleRoutine={store.toggleRoutine}
-            onToggleTask={store.toggleTask}
+            onToggleRoutine={handleToggleRoutine}
+            onToggleTask={handleToggleTask}
             onOpenRewards={(childId) => {
               setSelectedChildId(childId);
               setActiveTab('rewards');
             }}
+            onOpenCompletionSticker={(childId, dateKey) =>
+              setCompletionStickerTarget({ childId, dateKey })
+            }
           />
         )}
 
@@ -347,8 +403,11 @@ export default function App() {
             data={data}
             todayKey={todayKey}
             selectedChildId={selectedChildId}
-            onToggleRoutine={store.toggleRoutine}
-            onToggleTask={store.toggleTask}
+            onToggleRoutine={handleToggleRoutine}
+            onToggleTask={handleToggleTask}
+            onOpenCompletionSticker={(childId, dateKey) =>
+              setCompletionStickerTarget({ childId, dateKey })
+            }
           />
         )}
 
@@ -392,6 +451,33 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {/* Completion Sticker Picker Modal (Kids choose when 100% done!) */}
+      {completionStickerTarget && (
+        <StickerPickerModal
+          title={`${
+            data.children.find((c) => c.id === completionStickerTarget.childId)?.name ||
+            '아이'
+          }의 완료 스티커`}
+          folders={data.stickerFolders}
+          stickers={data.stickers}
+          selectedStickerId={
+            data.placedStickers.find(
+              (p) =>
+                p.childId === completionStickerTarget.childId &&
+                p.date === completionStickerTarget.dateKey
+            )?.stickerId
+          }
+          onSelect={(stickerId) =>
+            store.setCompletionSticker(
+              completionStickerTarget.childId,
+              completionStickerTarget.dateKey,
+              stickerId
+            )
+          }
+          onClose={() => setCompletionStickerTarget(null)}
+        />
+      )}
 
       {/* Parent PIN Modal */}
       {showPinModal && (
