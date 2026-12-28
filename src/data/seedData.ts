@@ -360,6 +360,13 @@ export function createInitialSeedData(): DashboardData {
         updatedAt: nowIso,
       },
     ],
+    stickerFolders: [
+      { id: 'sf_cartoon', name: '만화', emoji: '🎨', createdAt: nowIso, updatedAt: nowIso },
+      { id: 'sf_movie', name: '영화', emoji: '🎬', createdAt: nowIso, updatedAt: nowIso },
+      { id: 'sf_praise', name: '칭찬', emoji: '⭐', createdAt: nowIso, updatedAt: nowIso },
+    ],
+    stickers: [],
+    placedStickers: [],
     deletedIds: {},
   };
 }

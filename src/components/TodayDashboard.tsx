@@ -8,6 +8,7 @@ import {
   Repeat,
   Sparkles,
   Star,
+  Sticker,
 } from 'lucide-react';
 import {
   CHILD_COLOR_THEMES,
@@ -36,6 +37,7 @@ interface TodayDashboardProps {
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
   onOpenRewards: (childId: string) => void;
+  onOpenStickerPicker: (childId: string, dateKey: string) => void;
 }
 
 export const TodayDashboard: React.FC<TodayDashboardProps> = ({
@@ -46,8 +48,10 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
   onToggleRoutine,
   onToggleTask,
   onOpenRewards,
+  onOpenStickerPicker,
 }) => {
   const dow = getDayOfWeek(todayKey);
+  const stickerMap = new Map(data.stickers.map((s) => [s.id, s]));
 
   if (selectedChildId === 'both') {
     return (
@@ -60,9 +64,11 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
             todayKey={todayKey}
             dow={dow}
             now={now}
+            stickerMap={stickerMap}
             onToggleRoutine={onToggleRoutine}
             onToggleTask={onToggleTask}
             onOpenRewards={onOpenRewards}
+            onOpenStickerPicker={onOpenStickerPicker}
           />
         ))}
       </div>
@@ -98,6 +104,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     .sort((a, b) => a.cost - b.cost);
   const nextReward =
     activeRewards.find((r) => r.cost > points.availableBalance) || activeRewards[0];
+  const todayStickers = data.placedStickers.filter(
+    (p) => p.date === todayKey && (p.childId === child.id || p.childId === 'family')
+  );
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
@@ -143,6 +152,45 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
               className={`h-full rounded-full transition-all duration-300 ${theme.progress}`}
               style={{ width: `${progressPct}%` }}
             />
+          </div>
+
+          {/* Today's stickers strip */}
+          <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap">
+              {todayStickers.length === 0 ? (
+                <span className="text-xs text-slate-400">
+                  오늘의 스티커를 붙여보세요
+                </span>
+              ) : (
+                todayStickers.map((ps) => {
+                  const st = stickerMap.get(ps.stickerId);
+                  if (!st) return null;
+                  return (
+                    <button
+                      key={ps.id}
+                      type="button"
+                      onClick={() => onOpenStickerPicker(child.id, todayKey)}
+                      className="p-0.5 rounded-xl hover:bg-slate-100 transition-transform active:scale-95"
+                      title={`${st.name} (눌러서 스티커 편집)`}
+                    >
+                      <img
+                        src={st.dataUrl}
+                        alt={st.name}
+                        className="w-11 h-11 object-contain"
+                      />
+                    </button>
+                  );
+                })
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenStickerPicker(child.id, todayKey)}
+              className="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-xs font-bold text-slate-600 inline-flex items-center gap-1 shrink-0"
+            >
+              <Sticker className="w-3.5 h-3.5 text-indigo-500" />
+              스티커 붙이기
+            </button>
           </div>
         </div>
 
@@ -476,9 +524,11 @@ interface ChildCompactColumnProps {
   todayKey: string;
   dow: number;
   now: Date;
+  stickerMap: Map<string, DashboardData['stickers'][number]>;
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
   onOpenRewards: (childId: string) => void;
+  onOpenStickerPicker: (childId: string, dateKey: string) => void;
 }
 
 const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
@@ -487,9 +537,11 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
   todayKey,
   dow,
   now,
+  stickerMap,
   onToggleRoutine,
   onToggleTask,
   onOpenRewards,
+  onOpenStickerPicker,
 }) => {
   const theme = CHILD_COLOR_THEMES[child.color];
   const daily = getDailyItemsForChild(data, child.id, todayKey);
@@ -502,6 +554,10 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
       (s) => s.dayOfWeek === dow && (s.childId === 'all' || s.childId === child.id)
     )
     .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+
+  const todayStickers = data.placedStickers.filter(
+    (p) => p.date === todayKey && (p.childId === child.id || p.childId === 'family')
+  );
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4 flex flex-col gap-3">
@@ -518,14 +574,47 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
             </span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onOpenRewards(child.id)}
-          className={`px-2.5 py-1 rounded-xl text-xs font-bold border ${theme.badge}`}
-        >
-          ★ {points.availableBalance}P
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenStickerPicker(child.id, todayKey)}
+            className="p-1.5 rounded-xl border border-slate-200 hover:bg-indigo-50 text-indigo-600"
+            title="오늘 스티커 붙이기"
+          >
+            <Sticker className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenRewards(child.id)}
+            className={`px-2.5 py-1 rounded-xl text-xs font-bold border ${theme.badge}`}
+          >
+            ★ {points.availableBalance}P
+          </button>
+        </div>
       </div>
+
+      {todayStickers.length > 0 && (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {todayStickers.map((ps) => {
+            const st = stickerMap.get(ps.stickerId);
+            if (!st) return null;
+            return (
+              <button
+                key={ps.id}
+                type="button"
+                onClick={() => onOpenStickerPicker(child.id, todayKey)}
+                className="p-0.5 rounded-lg hover:bg-slate-100"
+              >
+                <img
+                  src={st.dataUrl}
+                  alt={st.name}
+                  className="w-10 h-10 object-contain"
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Progress Bar */}
       <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">

@@ -75,6 +75,9 @@ export function normalizeDashboardData(raw: Partial<DashboardData>): DashboardDa
     events: Array.isArray(raw.events) ? raw.events : [],
     rewards: Array.isArray(raw.rewards) ? raw.rewards : [],
     pointLogs: Array.isArray(raw.pointLogs) ? raw.pointLogs : [],
+    stickerFolders: Array.isArray(raw.stickerFolders) ? raw.stickerFolders : [],
+    stickers: Array.isArray(raw.stickers) ? raw.stickers : [],
+    placedStickers: Array.isArray(raw.placedStickers) ? raw.placedStickers : [],
     deletedIds: raw.deletedIds || {},
   };
 }
@@ -154,6 +157,9 @@ export function mergeDashboardData(
     events: mergeById(local.events, remote.events, deletedIds),
     rewards: mergeById(local.rewards, remote.rewards, deletedIds),
     pointLogs: mergeById(local.pointLogs, remote.pointLogs, deletedIds),
+    stickerFolders: mergeById(local.stickerFolders, remote.stickerFolders, deletedIds),
+    stickers: mergeById(local.stickers, remote.stickers, deletedIds),
+    placedStickers: mergeById(local.placedStickers, remote.placedStickers, deletedIds),
     deletedIds,
   };
 }

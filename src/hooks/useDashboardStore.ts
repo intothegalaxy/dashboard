@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarEvent,
   ChildProfile,
+  CustomSticker,
   DashboardData,
   DashboardSettings,
   GistSyncConfig,
+  PlacedSticker,
   PointLog,
   RewardItem,
   RoutineTemplate,
+  StickerFolder,
   SyncStatus,
   TimetableSlot,
   TodoTask,
@@ -434,6 +437,152 @@ export function useDashboardStore() {
     [mutate]
   );
 
+  const addStickerFolder = useCallback(
+    (name: string, emoji?: string): string => {
+      const id = createId('sf');
+      mutate((prev, nowIso) => {
+        const folder: StickerFolder = {
+          id,
+          name: name.trim(),
+          emoji: emoji?.trim() || '📁',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        return {
+          ...prev,
+          stickerFolders: [...prev.stickerFolders, folder],
+        };
+      });
+      return id;
+    },
+    [mutate]
+  );
+
+  const renameStickerFolder = useCallback(
+    (folderId: string, name: string, emoji?: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        stickerFolders: prev.stickerFolders.map((f) =>
+          f.id === folderId
+            ? {
+                ...f,
+                name: name.trim() || f.name,
+                emoji: emoji !== undefined ? emoji.trim() || '📁' : f.emoji,
+                updatedAt: nowIso,
+              }
+            : f
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const deleteStickerFolder = useCallback(
+    (folderId: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        stickerFolders: prev.stickerFolders.filter((f) => f.id !== folderId),
+        // Safely move stickers inside deleted folder to uncategorized
+        stickers: prev.stickers.map((s) =>
+          s.folderId === folderId
+            ? { ...s, folderId: undefined, updatedAt: nowIso }
+            : s
+        ),
+        deletedIds: { ...prev.deletedIds, [folderId]: nowIso },
+      }));
+    },
+    [mutate]
+  );
+
+  const addStickers = useCallback(
+    (items: { name: string; dataUrl: string }[], folderId?: string) => {
+      if (items.length === 0) return;
+      mutate((prev, nowIso) => {
+        const added: CustomSticker[] = items.map((item, idx) => ({
+          id: `${createId('st')}_${idx}`,
+          name: item.name,
+          folderId: folderId || undefined,
+          dataUrl: item.dataUrl,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        }));
+        return {
+          ...prev,
+          stickers: [...prev.stickers, ...added],
+        };
+      });
+    },
+    [mutate]
+  );
+
+  const moveStickerToFolder = useCallback(
+    (stickerId: string, folderId?: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        stickers: prev.stickers.map((s) =>
+          s.id === stickerId
+            ? { ...s, folderId: folderId || undefined, updatedAt: nowIso }
+            : s
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const deleteSticker = useCallback(
+    (stickerId: string) => {
+      mutate((prev, nowIso) => {
+        const nextDeleted = { ...prev.deletedIds, [stickerId]: nowIso };
+        const remainingPlaced: PlacedSticker[] = [];
+        for (const p of prev.placedStickers) {
+          if (p.stickerId === stickerId) {
+            nextDeleted[p.id] = nowIso;
+          } else {
+            remainingPlaced.push(p);
+          }
+        }
+        return {
+          ...prev,
+          stickers: prev.stickers.filter((s) => s.id !== stickerId),
+          placedStickers: remainingPlaced,
+          deletedIds: nextDeleted,
+        };
+      });
+    },
+    [mutate]
+  );
+
+  const placeSticker = useCallback(
+    (childId: string, date: string, stickerId: string) => {
+      mutate((prev, nowIso) => {
+        const entry: PlacedSticker = {
+          id: createId('ps'),
+          childId,
+          date,
+          stickerId,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        return {
+          ...prev,
+          placedStickers: [...prev.placedStickers, entry],
+        };
+      });
+    },
+    [mutate]
+  );
+
+  const removePlacedSticker = useCallback(
+    (placedId: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        placedStickers: prev.placedStickers.filter((p) => p.id !== placedId),
+        deletedIds: { ...prev.deletedIds, [placedId]: nowIso },
+      }));
+    },
+    [mutate]
+  );
+
   const resetToSampleData = useCallback(() => {
     const fresh = createInitialSeedData();
     dataRef.current = fresh;
@@ -534,6 +683,14 @@ export function useDashboardStore() {
     addManualPointLog,
     updateChildProfile,
     updateSettings,
+    addStickerFolder,
+    renameStickerFolder,
+    deleteStickerFolder,
+    addStickers,
+    moveStickerToFolder,
+    deleteSticker,
+    placeSticker,
+    removePlacedSticker,
     resetToSampleData,
     replaceAllData,
   };

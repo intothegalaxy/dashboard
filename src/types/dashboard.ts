@@ -112,6 +112,33 @@ export interface PointLog {
   updatedAt: string;
 }
 
+export interface StickerFolder {
+  id: string;
+  name: string;
+  emoji?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomSticker {
+  id: string;
+  name: string;
+  folderId?: string;
+  /** Static resized PNG/WebP data URL (animated GIF/WebP converted to still image) */
+  dataUrl: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlacedSticker {
+  id: string;
+  childId: string; // childId or 'family'
+  date: string; // YYYY-MM-DD
+  stickerId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DashboardSettings {
   parentPin: string;
   familyTitle: string;
@@ -131,6 +158,9 @@ export interface DashboardData {
   events: CalendarEvent[];
   rewards: RewardItem[];
   pointLogs: PointLog[];
+  stickerFolders: StickerFolder[];
+  stickers: CustomSticker[];
+  placedStickers: PlacedSticker[];
   deletedIds: Record<string, string>;
 }
 

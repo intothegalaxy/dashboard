@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Clock,
   Calendar as CalendarIcon,
+  Sticker,
 } from 'lucide-react';
 import {
   CHILD_COLOR_THEMES,
@@ -36,6 +37,7 @@ interface ScheduleViewProps {
   selectedChildId: string | 'both';
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
+  onOpenStickerPicker: (childId: string, dateKey: string) => void;
 }
 
 export const ScheduleView: React.FC<ScheduleViewProps> = ({
@@ -44,6 +46,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   selectedChildId,
   onToggleRoutine,
   onToggleTask,
+  onOpenStickerPicker,
 }) => {
   const [mode, setMode] = useState<ScheduleMode>('weekly');
   const [cursorDate, setCursorDate] = useState<string>(todayKey);
@@ -57,6 +60,21 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     const m = new Map(data.children.map((c) => [c.id, c]));
     return m;
   }, [data.children]);
+
+  const stickerMap = useMemo(
+    () => new Map(data.stickers.map((s) => [s.id, s])),
+    [data.stickers]
+  );
+
+  const pickerChildId =
+    selectedChildId === 'both' ? data.children[0]?.id || 'family' : selectedChildId;
+
+  const getStickersForDate = (dateKey: string) =>
+    data.placedStickers.filter(
+      (p) =>
+        p.date === dateKey &&
+        (p.childId === 'family' || activeChildIds.includes(p.childId))
+    );
 
   const moveCursor = (dir: -1 | 1) => {
     if (mode === 'daily') {
@@ -164,10 +182,41 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       {mode === 'daily' && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-4">
-            <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-slate-400" />
-              시간표 & 일정
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-slate-400" />
+                시간표 & 일정
+              </h3>
+              <button
+                type="button"
+                onClick={() => onOpenStickerPicker(pickerChildId, cursorDate)}
+                className="px-2.5 py-1 rounded-xl border border-slate-200 hover:bg-indigo-50 text-xs font-bold text-slate-600 inline-flex items-center gap-1"
+              >
+                <Sticker className="w-3.5 h-3.5 text-indigo-500" /> 스티커
+              </button>
+            </div>
+
+            {getStickersForDate(cursorDate).length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap p-2 rounded-xl bg-slate-50 border border-slate-100">
+                {getStickersForDate(cursorDate).map((ps) => {
+                  const st = stickerMap.get(ps.stickerId);
+                  if (!st) return null;
+                  return (
+                    <button
+                      key={ps.id}
+                      type="button"
+                      onClick={() => onOpenStickerPicker(ps.childId, cursorDate)}
+                    >
+                      <img
+                        src={st.dataUrl}
+                        alt={st.name}
+                        className="w-11 h-11 object-contain"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Events */}
             {getEventsForDate(cursorDate).length > 0 && (
@@ -332,6 +381,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             const dow = d.getDay();
             const slots = getSlotsForDate(dk);
             const events = getEventsForDate(dk);
+            const placedStickers = getStickersForDate(dk);
 
             const taskSummary = activeChildIds.reduce(
               (acc, cid) => {
@@ -385,6 +435,29 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     </span>
                   )}
                 </button>
+
+                {/* Placed Stickers */}
+                {placedStickers.length > 0 && (
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {placedStickers.slice(0, 3).map((ps) => {
+                      const st = stickerMap.get(ps.stickerId);
+                      if (!st) return null;
+                      return (
+                        <button
+                          key={ps.id}
+                          type="button"
+                          onClick={() => onOpenStickerPicker(ps.childId, dk)}
+                        >
+                          <img
+                            src={st.dataUrl}
+                            alt={st.name}
+                            className="w-8 h-8 object-contain"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Special Events */}
                 {events.map((ev) => {
@@ -457,6 +530,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 const isSelected = dateKey === cursorDate;
                 const dayNum = parseDateKey(dateKey).getDate();
                 const events = getEventsForDate(dateKey);
+                const cellStickers = getStickersForDate(dateKey);
                 const specialTasksCount = data.tasks.filter(
                   (t) => t.date === dateKey && activeChildIds.includes(t.childId)
                 ).length;
@@ -486,6 +560,27 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                       )}
                     </div>
+                    {cellStickers.length > 0 && (
+                      <div className="flex items-center gap-0.5 mt-0.5 flex-wrap">
+                        {cellStickers.slice(0, 2).map((ps) => {
+                          const st = stickerMap.get(ps.stickerId);
+                          if (!st) return null;
+                          return (
+                            <img
+                              key={ps.id}
+                              src={st.dataUrl}
+                              alt={st.name}
+                              className="w-6 h-6 sm:w-7 sm:h-7 object-contain"
+                            />
+                          );
+                        })}
+                        {cellStickers.length > 2 && (
+                          <span className="text-[9px] text-slate-400 font-bold">
+                            +{cellStickers.length - 2}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="mt-1 space-y-0.5 w-full overflow-hidden">
                       {events.slice(0, 2).map((ev) => {
                         const meta = EVENT_CATEGORY_META[ev.category];
@@ -517,14 +612,45 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <CalendarIcon className="w-4 h-4 text-indigo-500" />
                 {formatKoreanDate(cursorDate)}
               </h3>
-              <button
-                type="button"
-                onClick={() => setMode('daily')}
-                className="text-xs font-semibold text-indigo-600 hover:underline"
-              >
-                일간 상세 →
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenStickerPicker(pickerChildId, cursorDate)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-indigo-50 text-[11px] font-bold text-slate-600 inline-flex items-center gap-1"
+                >
+                  <Sticker className="w-3 h-3 text-indigo-500" /> 스티커
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('daily')}
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  일간 상세 →
+                </button>
+              </div>
             </div>
+
+            {getStickersForDate(cursorDate).length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap p-2 rounded-xl bg-slate-50 border border-slate-100">
+                {getStickersForDate(cursorDate).map((ps) => {
+                  const st = stickerMap.get(ps.stickerId);
+                  if (!st) return null;
+                  return (
+                    <button
+                      key={ps.id}
+                      type="button"
+                      onClick={() => onOpenStickerPicker(ps.childId, cursorDate)}
+                    >
+                      <img
+                        src={st.dataUrl}
+                        alt={st.name}
+                        className="w-11 h-11 object-contain"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="space-y-2">
               <div className="text-xs font-semibold text-slate-400">일정</div>
