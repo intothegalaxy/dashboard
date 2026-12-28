@@ -4,11 +4,9 @@ import {
   Check,
   Clock,
   Flame,
-  Gift,
   MapPin,
   Repeat,
   Sparkles,
-  Star,
   Sticker,
 } from 'lucide-react';
 import {
@@ -32,7 +30,6 @@ import {
   timeToMinutes,
 } from '../utils/date';
 import {
-  calculateChildPoints,
   calculateChildStreak,
   getDailyItemsForChild,
   isDateCompletedForChild,
@@ -46,7 +43,6 @@ interface TodayDashboardProps {
   selectedChildId: string | 'both';
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
-  onOpenRewards: (childId: string) => void;
   onOpenCompletionSticker: (childId: string, dateKey: string) => void;
 }
 
@@ -57,7 +53,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
   selectedChildId,
   onToggleRoutine,
   onToggleTask,
-  onOpenRewards,
   onOpenCompletionSticker,
 }) => {
   const dow = getDayOfWeek(todayKey);
@@ -77,7 +72,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
             stickerMap={stickerMap}
             onToggleRoutine={onToggleRoutine}
             onToggleTask={onToggleTask}
-            onOpenRewards={onOpenRewards}
             onOpenCompletionSticker={onOpenCompletionSticker}
           />
         ))}
@@ -90,7 +84,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
 
   const theme = CHILD_COLOR_THEMES[child.color];
   const daily = getDailyItemsForChild(data, child.id, todayKey);
-  const points = calculateChildPoints(data, child.id, todayKey);
   const progressPct =
     daily.totalCount > 0 ? Math.round((daily.completedCount / daily.totalCount) * 100) : 0;
   const isAllCompleted =
@@ -143,12 +136,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  const activeRewards = data.rewards
-    .filter((r) => r.active)
-    .sort((a, b) => a.cost - b.cost);
-  const nextReward =
-    activeRewards.find((r) => r.cost > points.availableBalance) || activeRewards[0];
-
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
       {/* Left main column: Today's checklist (7 cols on tablet/desktop) */}
@@ -179,11 +166,11 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
               </div>
             </div>
             <div className="text-right shrink-0">
-              <div className={`text-sm font-bold ${theme.text}`}>
-                오늘 +{points.todayEarned}P
+              <div className={`text-base font-extrabold ${theme.text}`}>
+                {progressPct}%
               </div>
-              <div className="text-xs text-slate-500">
-                보유 {points.availableBalance}P
+              <div className="text-[11px] text-slate-400">
+                {daily.completedCount}/{daily.totalCount} 완료
               </div>
             </div>
           </div>
@@ -206,8 +193,8 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                     </div>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       {completionSticker
-                        ? '월별 캘린더에 오늘의 완료 스티커가 붙었어요.'
-                        : '완료 스티커를 골라 달력에 붙여보세요!'}
+                        ? '주간 시간표와 이번 주 도장판에 완료 스티커가 붙었어요.'
+                        : '완료 스티커를 골라 도장판에 붙여보세요!'}
                     </p>
                   </div>
                   {completionSticker ? (
@@ -639,55 +626,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
           )}
         </div>
 
-        {/* Points & Next Reward */}
-        <button
-          type="button"
-          onClick={() => onOpenRewards(child.id)}
-          className="text-left bg-white rounded-2xl border border-slate-200 shadow-card p-4 hover:border-slate-300 transition-colors"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
-              <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
-              포인트 & 보상 목표
-            </h3>
-            <span className={`text-base font-extrabold ${theme.text}`}>
-              {points.availableBalance} P
-            </span>
-          </div>
-
-          {nextReward ? (
-            <div className="mt-2">
-              <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="font-medium text-slate-700 flex items-center gap-1">
-                  <Gift className="w-3.5 h-3.5 text-slate-400" />
-                  {nextReward.emoji} {nextReward.title}
-                </span>
-                <span className="text-slate-500 font-semibold">
-                  {Math.min(points.availableBalance, nextReward.cost)} / {nextReward.cost}P
-                </span>
-              </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-amber-400 rounded-full transition-all"
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      Math.max(0, Math.round((points.availableBalance / nextReward.cost) * 100))
-                    )}%`,
-                  }}
-                />
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1.5">
-                {points.availableBalance >= nextReward.cost
-                  ? '보상을 신청할 수 있어요! 눌러서 확인하기 →'
-                  : `목표까지 ${nextReward.cost - points.availableBalance}P 남았어요`}
-              </p>
-            </div>
-          ) : (
-            <p className="text-xs text-slate-400">등록된 보상이 없습니다.</p>
-          )}
-        </button>
-
         {/* Upcoming Events (Next 7 days) */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4">
           <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5 mb-3">
@@ -765,7 +703,6 @@ interface ChildCompactColumnProps {
   stickerMap: Map<string, DashboardData['stickers'][number]>;
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
-  onOpenRewards: (childId: string) => void;
   onOpenCompletionSticker: (childId: string, dateKey: string) => void;
 }
 
@@ -778,12 +715,10 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
   stickerMap,
   onToggleRoutine,
   onToggleTask,
-  onOpenRewards,
   onOpenCompletionSticker,
 }) => {
   const theme = CHILD_COLOR_THEMES[child.color];
   const daily = getDailyItemsForChild(data, child.id, todayKey);
-  const points = calculateChildPoints(data, child.id, todayKey);
   const progressPct =
     daily.totalCount > 0 ? Math.round((daily.completedCount / daily.totalCount) * 100) : 0;
   const isAllCompleted =
@@ -844,13 +779,11 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
             </span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onOpenRewards(child.id)}
+        <span
           className={`px-2.5 py-1 rounded-xl text-xs font-bold border ${theme.badge}`}
         >
-          ★ {points.availableBalance}P
-        </button>
+          {progressPct}%
+        </span>
       </div>
 
       {/* Progress Bar */}

@@ -72,7 +72,7 @@ const KIND_OPTIONS: {
   },
   {
     id: 'event',
-    label: '일간·주간·월간 일정',
+    label: '일간·주간 일정',
     sub: '특별 일정·시험·가족',
     icon: <Calendar className="w-3.5 h-3.5" />,
   },
@@ -1597,7 +1597,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                     : 'text-slate-500'
                 }`}
               >
-                일·주·월 달력
+                일간·주간 일정
               </button>
             </div>
 

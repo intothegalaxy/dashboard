@@ -47,7 +47,7 @@ import {
 import { ChildAvatar } from './ChildAvatar';
 import { ParentScheduleManager } from './ParentScheduleManager';
 
-type AdminTab = 'schedule' | 'rewards' | 'stickers' | 'settings';
+type AdminTab = 'schedule' | 'rewards' | 'settings';
 
 interface ParentPanelProps {
   data: DashboardData;
@@ -304,7 +304,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
       icon: <Gift className="w-4 h-4" />,
       badge: pendingRequests.length || undefined,
     },
-    { id: 'stickers', label: '스티커', icon: <Sticker className="w-4 h-4" /> },
     { id: 'settings', label: '설정·동기화', icon: <Settings className="w-4 h-4" /> },
   ];
 
@@ -603,8 +602,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
           </div>
         )}
 
-        {/* ================= TAB 3: CUSTOM STICKERS ================= */}
-        {tab === 'stickers' && (() => {
+        {/* ================= TAB 3: SETTINGS, STICKERS & GITHUB GIST SYNC ================= */}
+        {tab === 'settings' && (() => {
           const filteredStickers = data.stickers.filter((st) => {
             if (selectedFolderFilter === 'all') return true;
             if (selectedFolderFilter === 'uncategorized') return !st.folderId;
@@ -619,314 +618,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
             : '미분류';
 
           return (
-            <div className="space-y-4">
-              <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-3">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <FolderPlus className="w-4 h-4 text-indigo-600" />
-                    스티커 폴더 관리 (예: 영화, 만화, 캐릭터)
-                  </h2>
-                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                    전체 {data.stickers.length}개 · 약{' '}
-                    {Math.round(
-                      estimateStickerBytes(data.stickers.map((s) => s.dataUrl)) / 1024
-                    )}
-                    KB
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={newFolderEmoji}
-                    onChange={(e) => setNewFolderEmoji(e.target.value)}
-                    className="w-12 shrink-0 rounded-xl border border-slate-200 px-2 py-2 text-center text-base"
-                    placeholder="📁"
-                    title="폴더 아이콘"
-                  />
-                  <input
-                    type="text"
-                    value={newFolderName}
-                    onChange={(e) => setNewFolderName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && newFolderName.trim()) {
-                        const createdId = props.onAddStickerFolder(
-                          newFolderName.trim(),
-                          newFolderEmoji
-                        );
-                        setNewFolderName('');
-                        setSelectedFolderFilter(createdId);
-                        showNotice('새 스티커 폴더가 생성되었습니다.');
-                      }
-                    }}
-                    placeholder="새 폴더 이름 (예: 영화, 만화, 동물)"
-                    className="flex-1 min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!newFolderName.trim()) return;
-                      const createdId = props.onAddStickerFolder(
-                        newFolderName.trim(),
-                        newFolderEmoji
-                      );
-                      setNewFolderName('');
-                      setSelectedFolderFilter(createdId);
-                      showNotice('새 스티커 폴더가 생성되었습니다.');
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1 shrink-0"
-                  >
-                    <Plus className="w-4 h-4" /> 폴더 추가
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFolderFilter('all')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                      selectedFolderFilter === 'all'
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    전체 ({data.stickers.length})
-                  </button>
-
-                  {data.stickerFolders.map((folder) => {
-                    const count = data.stickers.filter(
-                      (s) => s.folderId === folder.id
-                    ).length;
-                    const active = selectedFolderFilter === folder.id;
-                    return (
-                      <button
-                        key={folder.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedFolderFilter(folder.id);
-                          setEditingFolderId(null);
-                        }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors inline-flex items-center gap-1 ${
-                          active
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                        }`}
-                      >
-                        <span>{folder.emoji || '📁'}</span>
-                        <span>{folder.name}</span>
-                        <span className="opacity-75">({count})</span>
-                      </button>
-                    );
-                  })}
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFolderFilter('uncategorized')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                      selectedFolderFilter === 'uncategorized'
-                        ? 'bg-slate-700 text-white border-slate-700'
-                        : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    미분류 ({uncategorizedCount})
-                  </button>
-                </div>
-
-                {activeFolder && (
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
-                    {editingFolderId === activeFolder.id ? (
-                      <div className="flex items-center gap-2 flex-1">
-                        <input
-                          type="text"
-                          value={editingFolderName}
-                          onChange={(e) => setEditingFolderName(e.target.value)}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs flex-1 max-w-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (editingFolderName.trim()) {
-                              props.onRenameStickerFolder(
-                                activeFolder.id,
-                                editingFolderName.trim()
-                              );
-                            }
-                            setEditingFolderId(null);
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold"
-                        >
-                          저장
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingFolderId(null)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold"
-                        >
-                          취소
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="text-xs font-bold text-slate-700">
-                        선택된 폴더: {activeFolder.emoji} {activeFolder.name}
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingFolderId(activeFolder.id);
-                          setEditingFolderName(activeFolder.name);
-                        }}
-                        className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1"
-                      >
-                        <Pencil className="w-3 h-3" /> 이름 변경
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `[${activeFolder.name}] 폴더를 삭제할까요? (안의 스티커는 삭제되지 않고 '미분류'로 이동됩니다)`
-                            )
-                          ) {
-                            props.onDeleteStickerFolder(activeFolder.id);
-                            setSelectedFolderFilter('all');
-                            showNotice('폴더가 삭제되었습니다.');
-                          }
-                        }}
-                        className="px-2.5 py-1 rounded-lg border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1"
-                      >
-                        <Trash2 className="w-3 h-3" /> 폴더 삭제
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-card space-y-4">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <Sticker className="w-4 h-4 text-indigo-600" />
-                    스티커 업로드 (움직이는 GIF/WebP → 정적 스티커 자동 변환)
-                  </h3>
-
-                  {(selectedFolderFilter === 'all' ||
-                    selectedFolderFilter === 'uncategorized') && (
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span className="text-slate-500 font-semibold">넣을 폴더:</span>
-                      <select
-                        value={uploadFolderId}
-                        onChange={(e) => setUploadFolderId(e.target.value)}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
-                      >
-                        <option value="">미분류</option>
-                        {data.stickerFolders.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.emoji} {f.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
-
-                <label
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDraggingSticker(true);
-                  }}
-                  onDragLeave={() => setIsDraggingSticker(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDraggingSticker(false);
-                    if (e.dataTransfer.files?.length) {
-                      void handleStickerFiles(e.dataTransfer.files);
-                    }
-                  }}
-                  className={`block cursor-pointer rounded-2xl border-2 border-dashed p-7 text-center transition-colors ${
-                    isDraggingSticker
-                      ? 'border-indigo-500 bg-indigo-50/70'
-                      : 'border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/30'
-                  }`}
-                >
-                  <ImagePlus className="w-8 h-8 text-indigo-500 mx-auto mb-2" />
-                  <div className="text-sm font-bold text-slate-800">
-                    [{uploadFolderName}] 폴더에 스티커 올리기 (클릭 또는 끌어다 놓기)
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1">
-                    GIF · WebP · PNG · JPG 여러 장 동시 선택 가능 · 비공개 로컬/Secret Gist에만 저장됩니다
-                  </p>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={(e) => {
-                      if (e.target.files?.length) {
-                        void handleStickerFiles(e.target.files);
-                      }
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-
-                {filteredStickers.length === 0 ? (
-                  <p className="text-xs text-slate-400 text-center py-6">
-                    이 폴더에 아직 스티커가 없습니다. 위에서 이미지를 올려보세요!
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                    {filteredStickers.map((st) => (
-                      <div
-                        key={st.id}
-                        className="relative group rounded-2xl border border-slate-200 bg-white p-2.5 flex flex-col items-center gap-1.5"
-                      >
-                        <img
-                          src={st.dataUrl}
-                          alt={st.name}
-                          className="w-16 h-16 object-contain"
-                        />
-                        <span className="text-[11px] font-medium text-slate-700 truncate w-full text-center">
-                          {st.name}
-                        </span>
-                        <select
-                          value={st.folderId || ''}
-                          onChange={(e) =>
-                            props.onMoveStickerToFolder(
-                              st.id,
-                              e.target.value || undefined
-                            )
-                          }
-                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] text-slate-600"
-                          title="폴더 이동"
-                        >
-                          <option value="">미분류</option>
-                          {data.stickerFolders.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {f.emoji} {f.name}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => props.onDeleteSticker(st.id)}
-                          className="absolute top-1.5 right-1.5 p-1 rounded-full bg-white/90 border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200"
-                          title="삭제"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
-          );
-        })()}
-
-        {/* ================= TAB 4: SETTINGS & GITHUB GIST SYNC ================= */}
-        {tab === 'settings' && (
           <div className="space-y-4">
             <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-card space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
@@ -1242,8 +933,312 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 </div>
               </section>
             </div>
+
+            {/* Sticker Folder & Upload Management (inside Settings tab) */}
+            <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                  <FolderPlus className="w-4 h-4 text-indigo-600" />
+                  완료 스티커 관리 (폴더 · 업로드)
+                </h2>
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                  전체 {data.stickers.length}개 · 약{' '}
+                  {Math.round(
+                    estimateStickerBytes(data.stickers.map((s) => s.dataUrl)) / 1024
+                  )}
+                  KB
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newFolderEmoji}
+                  onChange={(e) => setNewFolderEmoji(e.target.value)}
+                  className="w-12 shrink-0 rounded-xl border border-slate-200 px-2 py-2 text-center text-base"
+                  placeholder="📁"
+                  title="폴더 아이콘"
+                />
+                <input
+                  type="text"
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newFolderName.trim()) {
+                      const createdId = props.onAddStickerFolder(
+                        newFolderName.trim(),
+                        newFolderEmoji
+                      );
+                      setNewFolderName('');
+                      setSelectedFolderFilter(createdId);
+                      showNotice('새 스티커 폴더가 생성되었습니다.');
+                    }
+                  }}
+                  placeholder="새 폴더 이름 (예: 영화, 만화, 동물)"
+                  className="flex-1 min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newFolderName.trim()) return;
+                    const createdId = props.onAddStickerFolder(
+                      newFolderName.trim(),
+                      newFolderEmoji
+                    );
+                    setNewFolderName('');
+                    setSelectedFolderFilter(createdId);
+                    showNotice('새 스티커 폴더가 생성되었습니다.');
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1 shrink-0"
+                >
+                  <Plus className="w-4 h-4" /> 폴더 추가
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedFolderFilter('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                    selectedFolderFilter === 'all'
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  전체 ({data.stickers.length})
+                </button>
+
+                {data.stickerFolders.map((folder) => {
+                  const count = data.stickers.filter(
+                    (s) => s.folderId === folder.id
+                  ).length;
+                  const active = selectedFolderFilter === folder.id;
+                  return (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedFolderFilter(folder.id);
+                        setEditingFolderId(null);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors inline-flex items-center gap-1 ${
+                        active
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{folder.emoji || '📁'}</span>
+                      <span>{folder.name}</span>
+                      <span className="opacity-75">({count})</span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedFolderFilter('uncategorized')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                    selectedFolderFilter === 'uncategorized'
+                      ? 'bg-slate-700 text-white border-slate-700'
+                      : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  미분류 ({uncategorizedCount})
+                </button>
+              </div>
+
+              {activeFolder && (
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
+                  {editingFolderId === activeFolder.id ? (
+                    <div className="flex items-center gap-2 flex-1">
+                      <input
+                        type="text"
+                        value={editingFolderName}
+                        onChange={(e) => setEditingFolderName(e.target.value)}
+                        className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs flex-1 max-w-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editingFolderName.trim()) {
+                            props.onRenameStickerFolder(
+                              activeFolder.id,
+                              editingFolderName.trim()
+                            );
+                          }
+                          setEditingFolderId(null);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold"
+                      >
+                        저장
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingFolderId(null)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold"
+                      >
+                        취소
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="text-xs font-bold text-slate-700">
+                      선택된 폴더: {activeFolder.emoji} {activeFolder.name}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingFolderId(activeFolder.id);
+                        setEditingFolderName(activeFolder.name);
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1"
+                    >
+                      <Pencil className="w-3 h-3" /> 이름 변경
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `[${activeFolder.name}] 폴더를 삭제할까요? (안의 스티커는 삭제되지 않고 '미분류'로 이동됩니다)`
+                          )
+                        ) {
+                          props.onDeleteStickerFolder(activeFolder.id);
+                          setSelectedFolderFilter('all');
+                          showNotice('폴더가 삭제되었습니다.');
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3 h-3" /> 폴더 삭제
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <h3 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <Sticker className="w-4 h-4 text-indigo-600" />
+                    스티커 업로드 (GIF/WebP → 정적 스티커 자동 변환)
+                  </h3>
+
+                  {(selectedFolderFilter === 'all' ||
+                    selectedFolderFilter === 'uncategorized') && (
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="text-slate-500 font-semibold">넣을 폴더:</span>
+                      <select
+                        value={uploadFolderId}
+                        onChange={(e) => setUploadFolderId(e.target.value)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
+                      >
+                        <option value="">미분류</option>
+                        {data.stickerFolders.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.emoji} {f.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                <label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingSticker(true);
+                  }}
+                  onDragLeave={() => setIsDraggingSticker(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingSticker(false);
+                    if (e.dataTransfer.files?.length) {
+                      void handleStickerFiles(e.dataTransfer.files);
+                    }
+                  }}
+                  className={`block cursor-pointer rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
+                    isDraggingSticker
+                      ? 'border-indigo-500 bg-indigo-50/70'
+                      : 'border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/30'
+                  }`}
+                >
+                  <ImagePlus className="w-8 h-8 text-indigo-500 mx-auto mb-2" />
+                  <div className="text-sm font-bold text-slate-800">
+                    [{uploadFolderName}] 폴더에 스티커 올리기 (클릭 또는 끌어다 놓기)
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    GIF · WebP · PNG · JPG 여러 장 동시 선택 가능 · 비공개 로컬/Secret Gist에만 저장됩니다
+                  </p>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        void handleStickerFiles(e.target.files);
+                      }
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
+                {filteredStickers.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-4">
+                    이 폴더에 아직 스티커가 없습니다. 위에서 이미지를 올려보세요!
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                    {filteredStickers.map((st) => (
+                      <div
+                        key={st.id}
+                        className="relative group rounded-2xl border border-slate-200 bg-white p-2.5 flex flex-col items-center gap-1.5"
+                      >
+                        <img
+                          src={st.dataUrl}
+                          alt={st.name}
+                          className="w-16 h-16 object-contain"
+                        />
+                        <span className="text-[11px] font-medium text-slate-700 truncate w-full text-center">
+                          {st.name}
+                        </span>
+                        <select
+                          value={st.folderId || ''}
+                          onChange={(e) =>
+                            props.onMoveStickerToFolder(
+                              st.id,
+                              e.target.value || undefined
+                            )
+                          }
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] text-slate-600"
+                          title="폴더 이동"
+                        >
+                          <option value="">미분류</option>
+                          {data.stickerFolders.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.emoji} {f.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => props.onDeleteSticker(st.id)}
+                          className="absolute top-1.5 right-1.5 p-1 rounded-full bg-white/90 border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200"
+                          title="삭제"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
           </div>
-        )}
+          );
+        })()}
       </main>
     </div>
   );

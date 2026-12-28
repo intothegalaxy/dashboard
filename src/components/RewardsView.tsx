@@ -5,7 +5,7 @@ import {
   DashboardData,
   RewardItem,
 } from '../types/dashboard';
-import { calculateChildPoints } from '../utils/points';
+import { calculateChildPoints, getDailyItemsForChild } from '../utils/points';
 import { ChildAvatar } from './ChildAvatar';
 
 interface RewardsViewProps {
@@ -31,6 +31,11 @@ export const RewardsView: React.FC<RewardsViewProps> = ({
 
   const theme = CHILD_COLOR_THEMES[activeChild.color];
   const summary = calculateChildPoints(data, activeChild.id, todayKey);
+  const todayDaily = getDailyItemsForChild(data, activeChild.id, todayKey);
+  const todayPossiblePoints =
+    todayDaily.routines.reduce((acc, r) => acc + r.template.points, 0) +
+    todayDaily.tasks.reduce((acc, t) => acc + t.points, 0);
+  const todayRemainingPoints = Math.max(0, todayPossiblePoints - summary.todayEarned);
   const activeRewards = data.rewards
     .filter((r) => r.active)
     .sort((a, b) => a.cost - b.cost);
@@ -104,6 +109,23 @@ export const RewardsView: React.FC<RewardsViewProps> = ({
             </div>
           </div>
         </div>
+
+        {todayDaily.totalCount > 0 && (
+          <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-600 font-medium">
+              오늘 할 일 진행: <b>{todayDaily.completedCount}/{todayDaily.totalCount}</b> 완료 (오늘 <b>+{summary.todayEarned}P</b> / 최대 {todayPossiblePoints}P)
+            </span>
+            {todayRemainingPoints > 0 ? (
+              <span className={`font-bold ${theme.text}`}>
+                남은 할 일 완료 시 +{todayRemainingPoints}P 더 받을 수 있어요!
+              </span>
+            ) : (
+              <span className="font-bold text-emerald-600">
+                🎉 오늘 포인트를 모두 받았어요!
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Rewards Catalog */}
