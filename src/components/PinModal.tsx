@@ -14,13 +14,14 @@ export const PinModal: React.FC<PinModalProps> = ({
 }) => {
   const [digits, setDigits] = useState('');
   const [error, setError] = useState(false);
+  const pinLength = expectedPin.length || 6;
 
   const pressDigit = (d: string) => {
-    if (digits.length >= 4) return;
+    if (digits.length >= pinLength) return;
     const next = digits + d;
     setDigits(next);
     setError(false);
-    if (next.length === 4) {
+    if (next.length === pinLength) {
       if (next === expectedPin) {
         onSuccess();
       } else {
@@ -55,15 +56,15 @@ export const PinModal: React.FC<PinModalProps> = ({
           </div>
           <h3 className="text-base font-bold text-slate-900">부모 모드 PIN 입력</h3>
           <p className="text-xs text-slate-500 mt-1">
-            {expectedPin === '0000'
-              ? '초기 비밀번호는 0000 입니다'
-              : '4자리 비밀번호를 입력해 주세요'}
+            {expectedPin === '000000'
+              ? '초기 비밀번호는 000000 입니다'
+              : `${pinLength}자리 비밀번호를 입력해 주세요`}
           </p>
         </div>
 
-        {/* 4 dots */}
-        <div className="flex items-center justify-center gap-3 mb-5">
-          {[0, 1, 2, 3].map((idx) => (
+        {/* PIN dots */}
+        <div className="flex items-center justify-center gap-2.5 mb-5">
+          {Array.from({ length: pinLength }).map((_, idx) => (
             <div
               key={idx}
               className={`w-3.5 h-3.5 rounded-full transition-colors ${

@@ -265,7 +265,7 @@ export function createInitialSeedData(): DashboardData {
     version: 1,
     updatedAt: nowIso,
     settings: {
-      parentPin: '0000',
+      parentPin: '000000',
       familyTitle: '우리집 플래너',
       syncIntervalSec: 30,
       updatedAt: nowIso,

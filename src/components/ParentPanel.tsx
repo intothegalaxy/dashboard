@@ -2536,14 +2536,15 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="text-xs text-slate-500">
-                        부모 PIN (4자리 숫자)
+                        부모 PIN (6자리 숫자)
                       </label>
                       <input
                         type="text"
-                        maxLength={4}
+                        inputMode="numeric"
+                        maxLength={6}
                         value={newPin}
                         onChange={(e) =>
-                          setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))
+                          setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))
                         }
                         className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
                       />
@@ -2565,8 +2566,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   <button
                     type="button"
                     onClick={() => {
-                      if (newPin.length !== 4) {
-                        showNotice('PIN은 숫자 4자리여야 합니다.');
+                      if (newPin.length !== 6) {
+                        showNotice('PIN은 숫자 6자리여야 합니다.');
                         return;
                       }
                       props.onUpdateSettings({

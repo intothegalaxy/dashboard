@@ -61,7 +61,10 @@ export function normalizeDashboardData(raw: Partial<DashboardData>): DashboardDa
     version: 1,
     updatedAt: raw.updatedAt || seed.updatedAt,
     settings: {
-      parentPin: raw.settings?.parentPin || seed.settings.parentPin,
+      parentPin:
+        !raw.settings?.parentPin || raw.settings.parentPin === '0000'
+          ? '000000'
+          : raw.settings.parentPin,
       familyTitle: raw.settings?.familyTitle || seed.settings.familyTitle,
       syncIntervalSec: raw.settings?.syncIntervalSec || 30,
       updatedAt: raw.settings?.updatedAt || raw.updatedAt || seed.updatedAt,
