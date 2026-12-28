@@ -202,7 +202,10 @@ export default function App() {
         onDeleteRoutine={store.deleteRoutine}
         onAddTimetableSlot={store.addTimetableSlot}
         onUpdateTimetableSlot={store.updateTimetableSlot}
+        onUpdateTimetableSlots={store.updateTimetableSlots}
         onDeleteTimetableSlot={store.deleteTimetableSlot}
+        onToggleRoutine={store.toggleRoutine}
+        onToggleTask={store.toggleTask}
         onAddEvent={store.addEvent}
         onUpdateEvent={store.updateEvent}
         onDeleteEvent={store.deleteEvent}

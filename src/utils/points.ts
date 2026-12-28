@@ -1,5 +1,5 @@
 import { DashboardData, RoutineTemplate, TodoTask } from '../types/dashboard';
-import { getDayOfWeek } from './date';
+import { addDays, getDayOfWeek } from './date';
 
 export function routineAppliesToDate(
   routine: RoutineTemplate,
@@ -120,4 +120,35 @@ export function isDateCompletedForChild(
 ): boolean {
   const daily = getDailyItemsForChild(data, childId, dateKey);
   return daily.totalCount > 0 && daily.completedCount === daily.totalCount;
+}
+
+/**
+ * Counts consecutive completed days up to `todayKey`.
+ * If today isn't finished yet, counts the active streak ending yesterday so
+ * kids don't lose sight of their streak in the morning.
+ * Skips days with 0 scheduled tasks.
+ */
+export function calculateChildStreak(
+  data: DashboardData,
+  childId: string,
+  todayKey: string
+): number {
+  let streak = 0;
+  const todayDaily = getDailyItemsForChild(data, childId, todayKey);
+  const startOffset =
+    todayDaily.totalCount > 0 && todayDaily.completedCount === todayDaily.totalCount
+      ? 0
+      : -1;
+
+  for (let offset = startOffset; offset >= -60; offset--) {
+    const dk = addDays(todayKey, offset);
+    const daily = getDailyItemsForChild(data, childId, dk);
+    if (daily.totalCount === 0) continue;
+    if (daily.completedCount === daily.totalCount) {
+      streak++;
+    } else {
+      break;
+    }
+  }
+  return streak;
 }

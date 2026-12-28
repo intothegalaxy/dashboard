@@ -3,6 +3,7 @@ import {
   CalendarDays,
   Check,
   Clock,
+  Flame,
   Gift,
   MapPin,
   Repeat,
@@ -21,14 +22,21 @@ import {
   TIMETABLE_CATEGORY_META,
 } from '../types/dashboard';
 import {
+  DAY_LABELS,
   addDays,
   formatKoreanDate,
   getDayOfWeek,
   getSlotStatus,
+  getWeekDateKeys,
   isDateInRange,
   timeToMinutes,
 } from '../utils/date';
-import { calculateChildPoints, getDailyItemsForChild } from '../utils/points';
+import {
+  calculateChildPoints,
+  calculateChildStreak,
+  getDailyItemsForChild,
+  isDateCompletedForChild,
+} from '../utils/points';
 
 interface TodayDashboardProps {
   data: DashboardData;
@@ -91,6 +99,8 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
   );
   const completionSticker =
     isAllCompleted && placedToday ? stickerMap.get(placedToday.stickerId) : undefined;
+  const streak = calculateChildStreak(data, child.id, todayKey);
+  const weekDateKeys = getWeekDateKeys(todayKey);
 
   const todaySlots = data.timetable
     .filter(
@@ -231,6 +241,79 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
               )}
             </div>
           )}
+
+          {/* Weekly (Mon–Sun) Sticker Board & Streak */}
+          <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-600">
+                이번 주 스티커 도장판 (월–일)
+              </span>
+              {streak > 0 ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                  <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-400" />
+                  {streak}일 연속 달성!
+                </span>
+              ) : (
+                <span className="text-[11px] text-slate-400">
+                  오늘 완료하면 연속 기록 시작!
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-7 gap-1.5">
+              {weekDateKeys.map((dk) => {
+                const dayDow = getDayOfWeek(dk);
+                const isTodayCell = dk === todayKey;
+                const done = isDateCompletedForChild(data, child.id, dk);
+                const placed = data.placedStickers.find(
+                  (p) => p.childId === child.id && p.date === dk
+                );
+                const st = done && placed ? stickerMap.get(placed.stickerId) : undefined;
+                return (
+                  <button
+                    key={dk}
+                    type="button"
+                    disabled={!done}
+                    onClick={() => done && onOpenCompletionSticker(child.id, dk)}
+                    className={`rounded-xl border p-1.5 flex flex-col items-center justify-center gap-1 min-h-[64px] transition-colors ${
+                      done
+                        ? 'bg-amber-50/70 border-amber-200 hover:border-amber-300'
+                        : isTodayCell
+                          ? 'bg-indigo-50/40 border-indigo-200 border-dashed'
+                          : 'bg-slate-50/60 border-slate-100'
+                    }`}
+                    title={done ? `${formatKoreanDate(dk)} 완료 스티커 변경` : formatKoreanDate(dk)}
+                  >
+                    <span
+                      className={`text-[10px] font-bold ${
+                        isTodayCell
+                          ? 'text-indigo-600'
+                          : dayDow === 0
+                            ? 'text-rose-500'
+                            : dayDow === 6
+                              ? 'text-sky-600'
+                              : 'text-slate-500'
+                      }`}
+                    >
+                      {DAY_LABELS[dayDow]}
+                    </span>
+                    {st ? (
+                      <img
+                        src={st.dataUrl}
+                        alt={st.name}
+                        className="w-9 h-9 object-contain"
+                      />
+                    ) : done ? (
+                      <span className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center">
+                        <Check className="w-4 h-4 stroke-[3]" />
+                      </span>
+                    ) : (
+                      <span className="w-7 h-7 rounded-full border border-dashed border-slate-200" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Checklist card */}
@@ -709,6 +792,8 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
   );
   const completionSticker =
     isAllCompleted && placedToday ? stickerMap.get(placedToday.stickerId) : undefined;
+  const streak = calculateChildStreak(data, child.id, todayKey);
+  const weekDateKeys = getWeekDateKeys(todayKey);
 
   const todaySlots = data.timetable
     .filter(
@@ -773,6 +858,62 @@ const ChildCompactColumn: React.FC<ChildCompactColumnProps> = ({
           className={`h-full rounded-full transition-all ${theme.progress}`}
           style={{ width: `${progressPct}%` }}
         />
+      </div>
+
+      {/* Compact Weekly Sticker Strip & Streak */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-bold text-slate-500">이번 주 스티커</span>
+          {streak > 0 && (
+            <span className="inline-flex items-center gap-0.5 font-bold text-orange-600">
+              <Flame className="w-3 h-3 text-orange-500 fill-orange-400" />
+              {streak}일 연속
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {weekDateKeys.map((dk) => {
+            const dayDow = getDayOfWeek(dk);
+            const isTodayCell = dk === todayKey;
+            const done = isDateCompletedForChild(data, child.id, dk);
+            const placed = data.placedStickers.find(
+              (p) => p.childId === child.id && p.date === dk
+            );
+            const st = done && placed ? stickerMap.get(placed.stickerId) : undefined;
+            return (
+              <button
+                key={dk}
+                type="button"
+                disabled={!done}
+                onClick={() => done && onOpenCompletionSticker(child.id, dk)}
+                className={`rounded-lg border py-1 flex flex-col items-center justify-center gap-0.5 min-h-[48px] ${
+                  done
+                    ? 'bg-amber-50/70 border-amber-200'
+                    : isTodayCell
+                      ? 'bg-indigo-50/40 border-indigo-200 border-dashed'
+                      : 'bg-slate-50 border-slate-100'
+                }`}
+              >
+                <span className="text-[9px] font-bold text-slate-500">
+                  {DAY_LABELS[dayDow]}
+                </span>
+                {st ? (
+                  <img
+                    src={st.dataUrl}
+                    alt={st.name}
+                    className="w-7 h-7 object-contain"
+                  />
+                ) : done ? (
+                  <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center">
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </span>
+                ) : (
+                  <span className="w-5 h-5 rounded-full border border-dashed border-slate-200" />
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Completion Sticker Banner */}

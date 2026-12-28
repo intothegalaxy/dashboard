@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Calendar,
   Check,
@@ -44,7 +45,7 @@ import {
   TodoTask,
   CalendarEvent,
 } from '../types/dashboard';
-import { DAY_LABELS, WEEK_ORDER_MON_FIRST } from '../utils/date';
+import { DAY_LABELS, WEEK_ORDER_MON_FIRST, timeToMinutes } from '../utils/date';
 import {
   DEFAULT_GIST_FILENAME,
   createSecretGist,
@@ -58,6 +59,7 @@ import {
   estimateStickerBytes,
 } from '../utils/stickerConverter';
 import { TimetableView } from './TimetableView';
+import { ScheduleView } from './ScheduleView';
 
 type AdminTab = 'tasks' | 'timetable' | 'events' | 'rewards' | 'stickers' | 'settings';
 
@@ -81,7 +83,10 @@ interface ParentPanelProps {
   onDeleteRoutine: (id: string) => void;
   onAddTimetableSlot: (input: Omit<TimetableSlot, 'id' | 'updatedAt'>) => void;
   onUpdateTimetableSlot: (slot: TimetableSlot) => void;
+  onUpdateTimetableSlots: (slots: TimetableSlot[]) => void;
   onDeleteTimetableSlot: (id: string) => void;
+  onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
+  onToggleTask: (taskId: string) => void;
   onAddEvent: (input: Omit<CalendarEvent, 'id' | 'updatedAt'>) => void;
   onUpdateEvent: (event: CalendarEvent) => void;
   onDeleteEvent: (id: string) => void;
@@ -126,6 +131,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
 
   // --- Timetable form state ---
   const [editingTimetableId, setEditingTimetableId] = useState<string | null>(null);
+  const [ttBatchEdit, setTtBatchEdit] = useState(false);
   const [ttChild, setTtChild] = useState<string>(data.children[0]?.id || 'child_1');
   const [ttDays, setTtDays] = useState<number[]>([1, 3, 5]);
   const [ttStart, setTtStart] = useState('15:00');
@@ -138,6 +144,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
 
   // --- Event form state ---
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [evPreviewChild, setEvPreviewChild] = useState<string>('all');
   const [evScope, setEvScope] = useState<string>('family');
   const [evTitle, setEvTitle] = useState('');
   const [evDate, setEvDate] = useState(todayKey);
@@ -164,10 +171,53 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
 
   const resetTimetableForm = () => {
     setEditingTimetableId(null);
+    setTtBatchEdit(false);
     setTtTitle('');
     setTtLocation('');
     setTtColor(undefined);
   };
+
+  // Sibling timetable slots with same childId + original title (for batch editing)
+  const editingTimetableOrig = editingTimetableId
+    ? data.timetable.find((s) => s.id === editingTimetableId)
+    : undefined;
+  const matchingSiblingSlots = editingTimetableOrig
+    ? data.timetable
+        .filter(
+          (s) =>
+            s.childId === editingTimetableOrig.childId &&
+            s.title === editingTimetableOrig.title
+        )
+        .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
+    : [];
+
+  // Live timetable overlap detection
+  const ttStartMin = timeToMinutes(ttStart);
+  const ttEndMin = timeToMinutes(ttEnd);
+  const ttInvalidRange = ttStartMin >= ttEndMin;
+  const ttTargetDays =
+    editingTimetableId && ttBatchEdit && matchingSiblingSlots.length > 1
+      ? matchingSiblingSlots.map((s) => s.dayOfWeek)
+      : ttDays;
+  const ttIgnoredIds = new Set(
+    editingTimetableId
+      ? ttBatchEdit && matchingSiblingSlots.length > 1
+        ? matchingSiblingSlots.map((s) => s.id)
+        : [editingTimetableId]
+      : []
+  );
+  const timetableConflicts = ttInvalidRange
+    ? []
+    : data.timetable.filter((slot) => {
+        if (ttIgnoredIds.has(slot.id)) return false;
+        if (!ttTargetDays.includes(slot.dayOfWeek)) return false;
+        const childOverlaps =
+          ttChild === 'all' || slot.childId === 'all' || slot.childId === ttChild;
+        if (!childOverlaps) return false;
+        const sMin = timeToMinutes(slot.startTime);
+        const eMin = timeToMinutes(slot.endTime);
+        return ttStartMin < eMin && ttEndMin > sMin;
+      });
 
   const resetEventForm = () => {
     setEditingEventId(null);
@@ -897,7 +947,9 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   return (
                     <div
                       key={r.id}
-                      className={`flex items-center justify-between gap-2 p-2 rounded-xl border text-xs ${
+                      className={`flex items-center justify-between gap-2 p-2 rounded-xl border text-xs transition-opacity ${
+                        !r.active ? 'opacity-60' : ''
+                      } ${
                         isEditing
                           ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
                           : colorStyle
@@ -906,14 +958,38 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-slate-800 truncate">
+                        <div
+                          className={`font-semibold truncate ${
+                            r.active ? 'text-slate-800' : 'line-through text-slate-400'
+                          }`}
+                        >
                           [{owner}] {r.title}
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {daysStr} · +{r.points}P {r.timeHint ? `· ${r.timeHint}` : ''}
+                          {!r.active ? ' · 일시정지' : ''}
                         </div>
                       </div>
-                      <div className="flex items-center gap-0.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            props.onUpdateRoutine({ ...r, active: !r.active });
+                            showNotice(
+                              r.active
+                                ? `"${r.title}" 루틴을 잠시 껐습니다.`
+                                : `"${r.title}" 루틴을 다시 켰습니다.`
+                            );
+                          }}
+                          className={`px-2 py-1 rounded-full text-[10px] font-bold border transition-colors ${
+                            r.active
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200/70'
+                              : 'bg-slate-200 text-slate-500 border-slate-300 hover:bg-slate-300/70'
+                          }`}
+                          title="방학/휴식 시 루틴 잠시 끄기·켜기"
+                        >
+                          {r.active ? 'ON' : '꺼짐'}
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -1031,34 +1107,90 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 onChange={(e) => setTtLocation(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
-              <div>
-                <div className="text-xs text-slate-500 mb-1">
-                  {editingTimetableId ? '요일 변경 (1개 선택)' : '요일 선택'}
+              {editingTimetableId && matchingSiblingSlots.length > 1 && (
+                <label className="flex items-start gap-2 p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ttBatchEdit}
+                    onChange={(e) => setTtBatchEdit(e.target.checked)}
+                    className="mt-0.5 rounded border-indigo-300 text-indigo-600"
+                  />
+                  <div>
+                    <div className="font-bold">
+                      같은 이름 시간표 {matchingSiblingSlots.length}개 요일 (
+                      {matchingSiblingSlots
+                        .map((s) => DAY_LABELS[s.dayOfWeek])
+                        .join('·')}
+                      ) 한꺼번에 수정
+                    </div>
+                    <div className="text-[11px] text-indigo-700 mt-0.5">
+                      체크 해제 시 선택한 1개 요일만 개별 수정합니다
+                    </div>
+                  </div>
+                </label>
+              )}
+
+              {!(editingTimetableId && ttBatchEdit && matchingSiblingSlots.length > 1) && (
+                <div>
+                  <div className="text-xs text-slate-500 mb-1">
+                    {editingTimetableId ? '요일 변경 (1개 선택)' : '요일 선택'}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {WEEK_ORDER_MON_FIRST.map((d) => {
+                      const active = ttDays.includes(d);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() =>
+                            setTtDays((prev) =>
+                              editingTimetableId ? [d] : toggleDayInList(prev, d)
+                            )
+                          }
+                          className={`py-1.5 rounded-lg text-xs font-bold border ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {DAY_LABELS[d]}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-7 gap-1">
-                  {WEEK_ORDER_MON_FIRST.map((d) => {
-                    const active = ttDays.includes(d);
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() =>
-                          setTtDays((prev) =>
-                            editingTimetableId ? [d] : toggleDayInList(prev, d)
-                          )
-                        }
-                        className={`py-1.5 rounded-lg text-xs font-bold border ${
-                          active
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white text-slate-600 border-slate-200'
-                        }`}
-                      >
-                        {DAY_LABELS[d]}
-                      </button>
-                    );
-                  })}
+              )}
+
+              {ttInvalidRange && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  종료 시간이 시작 시간보다 빠르거나 같습니다.
                 </div>
-              </div>
+              )}
+
+              {timetableConflicts.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    시간이 겹치는 일정이 {timetableConflicts.length}건 있어요
+                  </div>
+                  <ul className="list-disc list-inside text-[11px] text-amber-800 space-y-0.5">
+                    {timetableConflicts.slice(0, 4).map((c) => {
+                      const owner =
+                        c.childId === 'all'
+                          ? '공통'
+                          : data.children.find((ch) => ch.id === c.childId)?.name;
+                      return (
+                        <li key={c.id}>
+                          {DAY_LABELS[c.dayOfWeek]}요일 {c.startTime}–{c.endTime}{' '}
+                          <b>{c.title}</b> ({owner})
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
               {renderColorPicker(ttColor, setTtColor)}
               <div className="flex gap-2">
                 {editingTimetableId && (
@@ -1072,15 +1204,37 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 )}
                 <button
                   type="button"
+                  disabled={ttInvalidRange}
                   onClick={() => {
-                    if (!ttTitle.trim() || ttDays.length === 0) return;
+                    if (!ttTitle.trim() || ttDays.length === 0 || ttInvalidRange) return;
+                    if (
+                      timetableConflicts.length > 0 &&
+                      !window.confirm(
+                        `기존 시간표와 시간이 겹치는 항목이 ${timetableConflicts.length}건 있습니다. 그대로 저장할까요?`
+                      )
+                    ) {
+                      return;
+                    }
                     if (editingTimetableId) {
-                      const orig = data.timetable.find(
-                        (s) => s.id === editingTimetableId
-                      );
-                      if (orig) {
+                      if (ttBatchEdit && matchingSiblingSlots.length > 1) {
+                        props.onUpdateTimetableSlots(
+                          matchingSiblingSlots.map((s) => ({
+                            ...s,
+                            childId: ttChild,
+                            startTime: ttStart,
+                            endTime: ttEnd,
+                            title: ttTitle.trim(),
+                            location: ttLocation.trim() || undefined,
+                            category: ttCat,
+                            color: ttColor,
+                          }))
+                        );
+                        showNotice(
+                          `같은 이름 시간표 ${matchingSiblingSlots.length}개 요일이 일괄 수정되었습니다.`
+                        );
+                      } else if (editingTimetableOrig) {
                         props.onUpdateTimetableSlot({
-                          ...orig,
+                          ...editingTimetableOrig,
                           childId: ttChild,
                           dayOfWeek: ttDays[0],
                           startTime: ttStart,
@@ -1110,11 +1264,14 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                       showNotice(`${ttDays.length}개 요일에 시간표가 추가되었습니다.`);
                     }
                   }}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
                 >
                   {editingTimetableId ? (
                     <>
-                      <Check className="w-4 h-4" /> 시간표 수정 저장
+                      <Check className="w-4 h-4" />{' '}
+                      {ttBatchEdit && matchingSiblingSlots.length > 1
+                        ? `${matchingSiblingSlots.length}개 요일 일괄 저장`
+                        : '시간표 수정 저장'}
                     </>
                   ) : (
                     <>
@@ -1187,7 +1344,12 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                           <button
                             type="button"
                             onClick={() => {
+                              const siblings = data.timetable.filter(
+                                (s) =>
+                                  s.childId === slot.childId && s.title === slot.title
+                              );
                               setEditingTimetableId(slot.id);
+                              setTtBatchEdit(siblings.length > 1);
                               setTtChild(slot.childId);
                               setTtDays([slot.dayOfWeek]);
                               setTtStart(slot.startTime);
@@ -1288,7 +1450,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
 
         {/* ================= TAB 3: CALENDAR EVENTS ================= */}
         {tab === 'events' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-800">
@@ -1549,6 +1712,52 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                     );
                   })}
               </div>
+            </section>
+            </div>
+
+            {/* Kid-facing Calendar (Daily/Weekly/Monthly) Preview */}
+            <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-800">
+                  아이 화면 일정(일간·주간·월간) 미리보기
+                </h2>
+                <div className="inline-flex bg-slate-100 p-0.5 rounded-xl">
+                  {data.children.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setEvPreviewChild(c.id)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                        evPreviewChild === c.id
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {c.emoji} {c.name}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setEvPreviewChild('all')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                      evPreviewChild === 'all'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    둘 다 보기
+                  </button>
+                </div>
+              </div>
+
+              <ScheduleView
+                data={data}
+                todayKey={todayKey}
+                selectedChildId={evPreviewChild === 'all' ? 'both' : evPreviewChild}
+                onToggleRoutine={props.onToggleRoutine}
+                onToggleTask={props.onToggleTask}
+                onOpenCompletionSticker={() => {}}
+              />
             </section>
           </div>
         )}

@@ -281,6 +281,21 @@ export function useDashboardStore() {
     [mutate]
   );
 
+  const updateTimetableSlots = useCallback(
+    (slots: TimetableSlot[]) => {
+      if (slots.length === 0) return;
+      const map = new Map(slots.map((s) => [s.id, s]));
+      mutate((prev, nowIso) => ({
+        ...prev,
+        timetable: prev.timetable.map((s) => {
+          const updated = map.get(s.id);
+          return updated ? { ...updated, updatedAt: nowIso } : s;
+        }),
+      }));
+    },
+    [mutate]
+  );
+
   const deleteTimetableSlot = useCallback(
     (slotId: string) => {
       mutate((prev, nowIso) => ({
@@ -734,6 +749,7 @@ export function useDashboardStore() {
     deleteRoutine,
     addTimetableSlot,
     updateTimetableSlot,
+    updateTimetableSlots,
     deleteTimetableSlot,
     addEvent,
     updateEvent,
