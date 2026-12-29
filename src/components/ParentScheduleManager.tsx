@@ -82,6 +82,7 @@ interface ParentScheduleManagerProps {
     routineIds: string[];
     taskIds: string[];
   }) => void;
+  onUpdateSettings: (partial: Partial<DashboardData['settings']>) => void;
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
 }
@@ -124,6 +125,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   onUpdateEvent,
   onDeleteEvent,
   onBulkDeleteScheduleItems,
+  onUpdateSettings,
   onToggleRoutine,
   onToggleTask,
 }) => {
@@ -2286,6 +2288,64 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             onOpenCompletionSticker={() => {}}
           />
         )}
+
+        {/* Print Memo (editable on screen, printed cleanly below weekly timetable) */}
+        {(() => {
+          const currentMemo = data.settings.timetablePrintMemos?.[selectedChild] || '';
+          return (
+            <>
+              <div className="pt-3 border-t border-slate-100 space-y-1.5 no-print">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-700">
+                    메모{' '}
+                    <span className="font-normal text-slate-400">
+                      ({activeChildName} 시간표 프린트 하단에 출력됩니다)
+                    </span>
+                  </label>
+                  {currentMemo && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          timetablePrintMemos: {
+                            ...(data.settings.timetablePrintMemos || {}),
+                            [selectedChild]: '',
+                          },
+                        })
+                      }
+                      className="text-[11px] font-semibold text-slate-400 hover:text-slate-600"
+                    >
+                      지우기
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  rows={3}
+                  value={currentMemo}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      timetablePrintMemos: {
+                        ...(data.settings.timetablePrintMemos || {}),
+                        [selectedChild]: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="예: 학원 셔틀버스 시간, 준비물, 비상 연락처 등 프린트할 메모를 입력하세요."
+                  className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
+                />
+              </div>
+
+              {currentMemo.trim() && (
+                <div className="hidden print-only mt-3 p-3 rounded-xl border border-slate-300 bg-slate-50/60">
+                  <div className="text-xs font-extrabold text-slate-700 mb-1">메모</div>
+                  <div className="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">
+                    {currentMemo}
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        })()}
       </section>
     </div>
   );

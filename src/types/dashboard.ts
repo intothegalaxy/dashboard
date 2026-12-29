@@ -271,6 +271,8 @@ export interface DashboardSettings {
   parentPin: string;
   familyTitle: string;
   syncIntervalSec: number;
+  /** Optional parent memo per childId (or 'all') printed below the weekly timetable */
+  timetablePrintMemos?: Record<string, string>;
   updatedAt: string;
 }
 

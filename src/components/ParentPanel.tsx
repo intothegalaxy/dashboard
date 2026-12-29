@@ -377,6 +377,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
             onUpdateEvent={props.onUpdateEvent}
             onDeleteEvent={props.onDeleteEvent}
             onBulkDeleteScheduleItems={props.onBulkDeleteScheduleItems}
+            onUpdateSettings={props.onUpdateSettings}
             onToggleRoutine={props.onToggleRoutine}
             onToggleTask={props.onToggleTask}
           />
