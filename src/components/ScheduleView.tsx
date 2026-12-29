@@ -34,6 +34,8 @@ interface ScheduleViewProps {
   data: DashboardData;
   todayKey: string;
   selectedChildId: string | 'both';
+  /** When true (Parent Mode preview), show independent Sat/Sun checkboxes */
+  showWeekendCheckboxes?: boolean;
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
   onOpenCompletionSticker: (childId: string, dateKey: string) => void;
@@ -43,13 +45,16 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   data,
   todayKey,
   selectedChildId,
+  showWeekendCheckboxes = false,
   onToggleRoutine,
   onToggleTask,
   onOpenCompletionSticker,
 }) => {
   const [cursorDate, setCursorDate] = useState<string>(todayKey);
-  /** null = full week (월–일); YYYY-MM-DD = focused day detail */
+  /** null = full week; YYYY-MM-DD = focused day detail */
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [includeSat, setIncludeSat] = useState(true);
+  const [includeSun, setIncludeSun] = useState(true);
 
   const activeChildIds = useMemo(() => {
     if (selectedChildId === 'both') return data.children.map((c) => c.id);
@@ -148,16 +153,50 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
   const weekDates = useMemo(() => getWeekDateKeys(cursorDate), [cursorDate]);
 
+  const visibleWeekDates = useMemo(() => {
+    if (!showWeekendCheckboxes) return weekDates;
+    return weekDates.filter((dk) => {
+      const dow = getDayOfWeek(dk);
+      if (dow === 6 && !includeSat) return false;
+      if (dow === 0 && !includeSun) return false;
+      return true;
+    });
+  }, [weekDates, showWeekendCheckboxes, includeSat, includeSun]);
+
+  const activeSelectedDate =
+    selectedDate && (!showWeekendCheckboxes || visibleWeekDates.includes(selectedDate))
+      ? selectedDate
+      : null;
+
+  const weeklyGridColsClass =
+    visibleWeekDates.length === 5
+      ? 'md:grid-cols-5 print-cols-5'
+      : visibleWeekDates.length === 6
+        ? 'md:grid-cols-6 print-cols-6'
+        : 'md:grid-cols-7 print-cols-7';
+
+  const dayBarColsClass =
+    visibleWeekDates.length === 5
+      ? 'grid-cols-6'
+      : visibleWeekDates.length === 6
+        ? 'grid-cols-7'
+        : 'grid-cols-8';
+
   const headerLabel = useMemo(() => {
-    if (selectedDate) return formatKoreanFullDate(selectedDate);
-    return `${formatKoreanDate(weekDates[0])} – ${formatKoreanDate(
-      weekDates[weekDates.length - 1]
+    if (activeSelectedDate) return formatKoreanFullDate(activeSelectedDate);
+    return `${formatKoreanDate(visibleWeekDates[0])} – ${formatKoreanDate(
+      visibleWeekDates[visibleWeekDates.length - 1]
     )}`;
-  }, [selectedDate, weekDates]);
+  }, [activeSelectedDate, visibleWeekDates]);
 
   return (
     <div className="space-y-4">
-      {/* Toolbar: Week Nav + Clickable Weekday Selector (전체 + 월~일) */}
+      {/* Print-only date range subtitle */}
+      <div className="hidden print-only text-xs font-bold text-slate-600">
+        {headerLabel}
+      </div>
+
+      {/* Toolbar: Week Nav + Optional Sat/Sun Checkboxes + Clickable Weekday Selector */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-3 space-y-2.5 no-print">
         <div className="flex items-center justify-between gap-2">
           <button
@@ -184,22 +223,60 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               type="button"
               onClick={() => {
                 setCursorDate(todayKey);
-                if (selectedDate) setSelectedDate(todayKey);
+                if (activeSelectedDate) setSelectedDate(todayKey);
               }}
               className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
             >
-              {selectedDate ? '오늘' : '이번주'}
+              {activeSelectedDate ? '오늘' : '이번주'}
             </button>
           </div>
         </div>
 
-        {/* Clickable Day Bar: 전체 + 월 화 수 목 금 토 일 */}
-        <div className="grid grid-cols-8 gap-1">
+        {showWeekendCheckboxes && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">
+              평일 (월–금)
+            </span>
+            <label
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer select-none transition-colors ${
+                includeSat
+                  ? 'bg-sky-50 border-sky-200 text-sky-700'
+                  : 'bg-white border-slate-200 text-slate-400'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={includeSat}
+                onChange={(e) => setIncludeSat(e.target.checked)}
+                className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+              />
+              <span>토</span>
+            </label>
+            <label
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer select-none transition-colors ${
+                includeSun
+                  ? 'bg-rose-50 border-rose-200 text-rose-700'
+                  : 'bg-white border-slate-200 text-slate-400'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={includeSun}
+                onChange={(e) => setIncludeSun(e.target.checked)}
+                className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+              />
+              <span>일</span>
+            </label>
+          </div>
+        )}
+
+        {/* Clickable Day Bar: 전체 + visible weekdays */}
+        <div className={`grid ${dayBarColsClass} gap-1`}>
           <button
             type="button"
             onClick={() => setSelectedDate(null)}
             className={`py-1.5 px-1 rounded-xl text-[11px] font-bold border flex flex-col items-center justify-center transition-colors ${
-              selectedDate === null
+              activeSelectedDate === null
                 ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
                 : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
             }`}
@@ -207,17 +284,17 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             <span>전체</span>
             <span
               className={`text-[10px] font-medium ${
-                selectedDate === null ? 'text-slate-300' : 'text-slate-400'
+                activeSelectedDate === null ? 'text-slate-300' : 'text-slate-400'
               }`}
             >
               주간
             </span>
           </button>
-          {weekDates.map((dk) => {
+          {visibleWeekDates.map((dk) => {
             const d = parseDateKey(dk);
             const dow = d.getDay();
             const isToday = dk === todayKey;
-            const isSelected = selectedDate === dk;
+            const isSelected = activeSelectedDate === dk;
             return (
               <button
                 key={dk}
@@ -254,7 +331,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       </div>
 
       {/* DAILY VIEW (when a specific weekday is clicked) */}
-      {selectedDate && (
+      {activeSelectedDate && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-4">
             <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
@@ -263,10 +340,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             </h3>
 
             {/* Events */}
-            {getEventsForDate(selectedDate).length > 0 && (
+            {getEventsForDate(activeSelectedDate).length > 0 && (
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-slate-400">특별 일정</div>
-                {getEventsForDate(selectedDate).map((ev) => {
+                {getEventsForDate(activeSelectedDate).map((ev) => {
                   const meta = EVENT_CATEGORY_META[ev.category];
                   const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
                   const owner =
@@ -302,12 +379,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               <div className="text-xs font-semibold text-slate-400">
                 시간표 · 시간 지정 할 일
               </div>
-              {getMergedTimelineForDate(selectedDate).length === 0 ? (
+              {getMergedTimelineForDate(activeSelectedDate).length === 0 ? (
                 <p className="text-xs text-slate-400 py-4 text-center">
                   이 날의 시간표가 없습니다.
                 </p>
               ) : (
-                getMergedTimelineForDate(selectedDate).map((entry) => {
+                getMergedTimelineForDate(activeSelectedDate).map((entry) => {
                   if (entry.kind === 'task') {
                     const { task } = entry;
                     const customColor = task.color
@@ -398,17 +475,17 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
           <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-4">
             <h3 className="text-sm font-bold text-slate-700">
-              {formatKoreanDate(selectedDate)} 할 일
+              {formatKoreanDate(activeSelectedDate)} 할 일
             </h3>
             {activeChildIds.map((cid) => {
               const child = childMap.get(cid);
               if (!child) return null;
               const theme = CHILD_COLOR_THEMES[child.color];
-              const daily = getDailyItemsForChild(data, cid, selectedDate);
+              const daily = getDailyItemsForChild(data, cid, activeSelectedDate);
               const isAllDone =
                 daily.totalCount > 0 && daily.completedCount === daily.totalCount;
               const placed = data.placedStickers.find(
-                (p) => p.childId === cid && p.date === selectedDate
+                (p) => p.childId === cid && p.date === activeSelectedDate
               );
               const doneSticker =
                 isAllDone && placed ? stickerMap.get(placed.stickerId) : undefined;
@@ -422,7 +499,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     {isAllDone && (
                       <button
                         type="button"
-                        onClick={() => onOpenCompletionSticker(cid, selectedDate)}
+                        onClick={() => onOpenCompletionSticker(cid, activeSelectedDate)}
                         className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold inline-flex items-center gap-1.5"
                       >
                         {doneSticker ? (
@@ -455,7 +532,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           <button
                             key={template.id}
                             type="button"
-                            onClick={() => onToggleRoutine(cid, selectedDate, template)}
+                            onClick={() =>
+                              onToggleRoutine(cid, activeSelectedDate, template)
+                            }
                             className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
                               customColor
                                 ? `${customColor.card} ${completed ? 'opacity-60' : ''}`
@@ -536,10 +615,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         </div>
       )}
 
-      {/* WEEKLY VIEW (Default: all 7 days Mon-Sun; click any day to jump into that day) */}
-      {!selectedDate && (
-        <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5 print-timetable-grid">
-          {weekDates.map((dk) => {
+      {/* WEEKLY VIEW (Default: visible days; click any day to jump into that day) */}
+      {!activeSelectedDate && (
+        <div
+          className={`grid grid-cols-1 gap-2.5 print-timetable-grid ${weeklyGridColsClass}`}
+        >
+          {visibleWeekDates.map((dk) => {
             const isToday = dk === todayKey;
             const d = parseDateKey(dk);
             const dow = d.getDay();

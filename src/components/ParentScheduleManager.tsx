@@ -805,12 +805,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   };
 
   const handlePrintTimetable = () => {
-    if (previewMode !== 'timetable') {
-      setPreviewMode('timetable');
-      window.setTimeout(() => window.print(), 80);
-    } else {
-      window.print();
-    }
+    window.print();
   };
 
   const formatGroupScheduleSummary = (slots: TimetableSlot[]) => {
@@ -2212,9 +2207,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
         <div className="hidden print-only pb-2 border-b border-slate-300">
           <h2 className="text-xl font-extrabold text-slate-900">
             {data.settings.familyTitle} —{' '}
-            {selectedChild === 'all'
-              ? '전체 주간 시간표'
-              : `${activeChildName} 주간 시간표`}
+            {selectedChild === 'all' ? '전체' : activeChildName}{' '}
+            {previewMode === 'timetable' ? '주간 시간표' : '예정일정'}
           </h2>
         </div>
 
@@ -2244,21 +2238,23 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                     : 'text-slate-500'
                 }`}
               >
-                이번주 일정
+                예정일정
               </button>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={printFixedOnly}
-                onChange={(e) => setPrintFixedOnly(e.target.checked)}
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-              />
-              <span>고정 시간표(학교·학원)만 출력</span>
-            </label>
+            {previewMode === 'timetable' && (
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={printFixedOnly}
+                  onChange={(e) => setPrintFixedOnly(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>고정 시간표(학교·학원)만 출력</span>
+              </label>
+            )}
 
             <button
               type="button"
@@ -2283,6 +2279,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             data={data}
             todayKey={todayKey}
             selectedChildId={selectedChild === 'all' ? 'both' : selectedChild}
+            showWeekendCheckboxes
             onToggleRoutine={onToggleRoutine}
             onToggleTask={onToggleTask}
             onOpenCompletionSticker={() => {}}
