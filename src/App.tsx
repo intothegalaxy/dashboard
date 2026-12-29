@@ -211,6 +211,7 @@ export default function App() {
         onAddTuitionPayment={store.addTuitionPayment}
         onUpdateTuitionPayment={store.updateTuitionPayment}
         onDeleteTuitionPayment={store.deleteTuitionPayment}
+        onPurgeLegacySampleData={store.purgeLegacySampleData}
         onResetSampleData={store.resetToSampleData}
         onReplaceAllData={store.replaceAllData}
       />

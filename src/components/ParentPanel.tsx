@@ -94,6 +94,7 @@ interface ParentPanelProps {
   ) => void;
   onUpdateTuitionPayment: (payment: TuitionPayment) => void;
   onDeleteTuitionPayment: (id: string) => void;
+  onPurgeLegacySampleData: () => number;
   onResetSampleData: () => void;
   onReplaceAllData: (next: DashboardData) => void;
 }
@@ -500,17 +501,17 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleConnectExistingGist('merge')}
+                  onClick={() => void handleConnectExistingGist('pull-remote')}
                   className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
                 >
-                  기존 Gist에 연결 (병합)
+                  기존 Gist 불러오기 (추천)
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleConnectExistingGist('pull-remote')}
+                  onClick={() => void handleConnectExistingGist('merge')}
                   className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50"
                 >
-                  기존 Gist 데이터로 덮어쓰기
+                  기존 Gist와 병합
                 </button>
                 {props.syncConfig.enabled && (
                   <button
@@ -708,14 +709,38 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   <button
                     type="button"
                     onClick={() => {
-                      if (window.confirm('샘플 데이터로 초기화할까요?')) {
+                      if (
+                        window.confirm(
+                          '기본 샘플 항목(주말 복습, 다음 주 계획 점검 등)만 골라 삭제할까요? 직접 추가한 일정과 수업료·스티커는 유지됩니다.'
+                        )
+                      ) {
+                        const removed = props.onPurgeLegacySampleData();
+                        showNotice(
+                          removed > 0
+                            ? `기본 샘플 항목 ${removed}개를 삭제하고 동기화했습니다.`
+                            : '남아 있는 기본 샘플 항목이 없습니다. (재생성 방지 기록 완료)'
+                        );
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800"
+                  >
+                    기본 샘플만 정리
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          '모든 스케줄·이벤트·할일·수업료 내역을 비우고 초기화할까요? (프로필과 스티커는 유지됩니다)'
+                        )
+                      ) {
                         props.onResetSampleData();
-                        showNotice('샘플 데이터로 초기화되었습니다.');
+                        showNotice('모든 일정을 비우고 초기화했습니다.');
                       }
                     }}
                     className="px-3 py-2 rounded-xl border border-rose-200 text-xs font-semibold text-rose-600"
                   >
-                    샘플 초기화
+                    일정 전체 비우기
                   </button>
                 </div>
               </section>

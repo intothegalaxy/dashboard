@@ -1,5 +1,5 @@
 import { DashboardData, GistSyncConfig } from '../types/dashboard';
-import { createInitialSeedData } from '../data/seedData';
+import { createInitialSeedData, DEFAULT_EPOCH } from '../data/seedData';
 
 const DATA_STORAGE_KEY = 'kids_dashboard_data_v1';
 const SYNC_CONFIG_KEY = 'kids_dashboard_gist_config_v1';
@@ -308,18 +308,26 @@ export async function pushToGist(
 }
 
 /**
- * Pull -> Merge -> Push if changed, ensuring multi-device safety.
+ * Pull -> Merge (against latest local state via getter) -> Push if changed.
+ * Prevents stale in-flight polls from clobbering concurrent user edits/deletes,
+ * and prevents uninitialized default devices (DEFAULT_EPOCH) from polluting remote Gist.
  */
 export async function syncWithGist(
   config: GistSyncConfig,
-  localData: DashboardData,
+  getLocalData: () => DashboardData,
   pushLocalChanges: boolean
-): Promise<DashboardData> {
+): Promise<{ merged: DashboardData; pushed: boolean }> {
   const { data: remoteData } = await fetchFromGist(config);
+  const localData = getLocalData();
 
   if (!remoteData) {
     await pushToGist(config, localData);
-    return localData;
+    return { merged: localData, pushed: true };
+  }
+
+  // Fresh, uninitialized device: adopt remote directly without merging or pushing
+  if (localData.updatedAt === DEFAULT_EPOCH && !pushLocalChanges) {
+    return { merged: remoteData, pushed: false };
   }
 
   const merged = mergeDashboardData(localData, remoteData);
@@ -329,9 +337,10 @@ export async function syncWithGist(
 
   if (pushLocalChanges || remoteStr !== mergedStr) {
     await pushToGist(config, merged);
+    return { merged, pushed: true };
   }
 
-  return merged;
+  return { merged, pushed: false };
 }
 
 /** Encode/decode setup code so parents can transfer Gist settings to SM-T380 & iPhone XS easily */

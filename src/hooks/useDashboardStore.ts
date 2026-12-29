@@ -28,7 +28,11 @@ import {
 } from '../services/gistSync';
 import { createId } from '../utils/date';
 import { getRoutineCompletionKey } from '../utils/points';
-import { createInitialSeedData } from '../data/seedData';
+import {
+  createInitialSeedData,
+  DEFAULT_EPOCH,
+  LEGACY_SAMPLE_IDS,
+} from '../data/seedData';
 
 export function useDashboardStore() {
   const [data, setData] = useState<DashboardData>(() => loadLocalData());
@@ -46,6 +50,7 @@ export function useDashboardStore() {
   const isSyncingRef = useRef(false);
   const pushTimerRef = useRef<number | null>(null);
   const pendingPushRef = useRef(false);
+  const mutationSeqRef = useRef(0);
 
   const runSync = useCallback(async (pushLocalChanges: boolean) => {
     const cfg = configRef.current;
@@ -67,10 +72,27 @@ export function useDashboardStore() {
     setSyncError(null);
 
     try {
-      const merged = await syncWithGist(cfg, dataRef.current, pushLocalChanges);
-      dataRef.current = merged;
-      setData(merged);
-      saveLocalData(merged);
+      const seqBefore = mutationSeqRef.current;
+      const { merged } = await syncWithGist(
+        cfg,
+        () => dataRef.current,
+        pushLocalChanges
+      );
+
+      if (mutationSeqRef.current !== seqBefore) {
+        // Local mutations happened while sync/push was in flight:
+        // preserve them by merging with latest local data and scheduling a follow-up push!
+        const reconciled = mergeDashboardData(dataRef.current, merged);
+        dataRef.current = reconciled;
+        setData(reconciled);
+        saveLocalData(reconciled);
+        pendingPushRef.current = true;
+      } else {
+        dataRef.current = merged;
+        setData(merged);
+        saveLocalData(merged);
+      }
+
       setSyncStatus('synced');
       setLastSyncAt(new Date());
     } catch (err) {
@@ -99,6 +121,7 @@ export function useDashboardStore() {
   const mutate = useCallback(
     (updater: (prev: DashboardData, nowIso: string) => DashboardData) => {
       const nowIso = new Date().toISOString();
+      mutationSeqRef.current += 1;
       setData((prev) => {
         const next = updater(prev, nowIso);
         const stamped: DashboardData = { ...next, updatedAt: nowIso };
@@ -795,8 +818,65 @@ export function useDashboardStore() {
     [mutate]
   );
 
+  const purgeLegacySampleData = useCallback((): number => {
+    const sampleSet = new Set(LEGACY_SAMPLE_IDS);
+    const cur = dataRef.current;
+    const count =
+      cur.timetable.filter((s) => sampleSet.has(s.id)).length +
+      cur.routines.filter((r) => sampleSet.has(r.id)).length +
+      cur.tasks.filter((t) => sampleSet.has(t.id)).length +
+      cur.events.filter((e) => sampleSet.has(e.id)).length +
+      cur.rewards.filter((r) => sampleSet.has(r.id)).length +
+      cur.pointLogs.filter((p) => sampleSet.has(p.id)).length;
+
+    mutate((prev, nowIso) => {
+      const nextDeleted = { ...prev.deletedIds };
+      for (const id of LEGACY_SAMPLE_IDS) {
+        nextDeleted[id] = nowIso;
+      }
+      return {
+        ...prev,
+        timetable: prev.timetable.filter((s) => !sampleSet.has(s.id)),
+        routines: prev.routines.filter((r) => !sampleSet.has(r.id)),
+        tasks: prev.tasks.filter((t) => !sampleSet.has(t.id)),
+        events: prev.events.filter((e) => !sampleSet.has(e.id)),
+        rewards: prev.rewards.filter((r) => !sampleSet.has(r.id)),
+        pointLogs: prev.pointLogs.filter((p) => !sampleSet.has(p.id)),
+        deletedIds: nextDeleted,
+      };
+    });
+    return count;
+  }, [mutate]);
+
   const resetToSampleData = useCallback(() => {
-    const fresh = createInitialSeedData();
+    const nowIso = new Date().toISOString();
+    const prev = dataRef.current;
+    const nextDeleted: Record<string, string> = { ...prev.deletedIds };
+    for (const id of [
+      ...prev.timetable.map((x) => x.id),
+      ...prev.routines.map((x) => x.id),
+      ...prev.tasks.map((x) => x.id),
+      ...prev.events.map((x) => x.id),
+      ...prev.rewards.map((x) => x.id),
+      ...prev.pointLogs.map((x) => x.id),
+      ...prev.placedStickers.map((x) => x.id),
+      ...(prev.tuitionPayments || []).map((x) => x.id),
+      ...LEGACY_SAMPLE_IDS,
+    ]) {
+      nextDeleted[id] = nowIso;
+    }
+
+    const base = createInitialSeedData();
+    const fresh: DashboardData = {
+      ...base,
+      updatedAt: nowIso,
+      settings: { ...prev.settings, updatedAt: nowIso },
+      children: prev.children,
+      stickerFolders: prev.stickerFolders,
+      stickers: prev.stickers,
+      deletedIds: nextDeleted,
+    };
+    mutationSeqRef.current += 1;
     dataRef.current = fresh;
     setData(fresh);
     saveLocalData(fresh);
@@ -807,6 +887,7 @@ export function useDashboardStore() {
 
   const replaceAllData = useCallback((nextData: DashboardData) => {
     const stamped = { ...nextData, updatedAt: new Date().toISOString() };
+    mutationSeqRef.current += 1;
     dataRef.current = stamped;
     setData(stamped);
     saveLocalData(stamped);
@@ -818,7 +899,7 @@ export function useDashboardStore() {
   const applySyncConfig = useCallback(
     async (
       nextConfig: GistSyncConfig,
-      strategy: 'pull-remote' | 'push-local' | 'merge' = 'merge'
+      strategy: 'pull-remote' | 'push-local' | 'merge' = 'pull-remote'
     ) => {
       configRef.current = nextConfig;
       setSyncConfig(nextConfig);
@@ -846,13 +927,19 @@ export function useDashboardStore() {
           }
         } else {
           const { data: remote } = await fetchFromGist(nextConfig);
-          const merged = remote
-            ? mergeDashboardData(dataRef.current, remote)
-            : dataRef.current;
+          const localCur = dataRef.current;
+          const merged =
+            remote && localCur.updatedAt === DEFAULT_EPOCH
+              ? remote
+              : remote
+                ? mergeDashboardData(localCur, remote)
+                : localCur;
           dataRef.current = merged;
           setData(merged);
           saveLocalData(merged);
-          await pushToGist(nextConfig, merged);
+          if (!remote || JSON.stringify(remote) !== JSON.stringify(merged)) {
+            await pushToGist(nextConfig, merged);
+          }
         }
         setSyncStatus('synced');
         setLastSyncAt(new Date());
@@ -911,6 +998,7 @@ export function useDashboardStore() {
     addTuitionPayment,
     updateTuitionPayment,
     deleteTuitionPayment,
+    purgeLegacySampleData,
     resetToSampleData,
     replaceAllData,
   };
