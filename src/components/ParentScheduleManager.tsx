@@ -140,16 +140,12 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   // --- FORM 1: 스케줄 (고정 시간표) ---
   const [editingTimetableIds, setEditingTimetableIds] = useState<string[]>([]);
   const [scTitle, setScTitle] = useState('');
-  const [scDays, setScDays] = useState<number[]>([1, 3, 5]);
+  const [scDays, setScDays] = useState<number[]>([]);
   const [timeInputMode, setTimeInputMode] = useState<TimeInputMode>('same');
-  const [sameStart, setSameStart] = useState('15:00');
-  const [sameEnd, setSameEnd] = useState('16:00');
+  const [sameStart, setSameStart] = useState('');
+  const [sameEnd, setSameEnd] = useState('');
   const [customEndTouched, setCustomEndTouched] = useState(false);
-  const [perDayTimes, setPerDayTimes] = useState<Record<number, DayTimeRange>>({
-    1: { start: '15:00', end: '16:00' },
-    3: { start: '15:00', end: '16:00' },
-    5: { start: '15:00', end: '16:00' },
-  });
+  const [perDayTimes, setPerDayTimes] = useState<Record<number, DayTimeRange>>({});
   const [scLocation, setScLocation] = useState('');
   const [scColor, setScColor] = useState<ItemColorKey | undefined>(undefined);
 
@@ -171,7 +167,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [todoRepeatMode, setTodoRepeatMode] = useState<TodoRepeatMode>('weekly');
   const [todoTitle, setTodoTitle] = useState('');
-  const [todoDays, setTodoDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [todoDays, setTodoDays] = useState<number[]>([]);
   const [todoDate, setTodoDate] = useState(todayKey);
   const [todoTime, setTodoTime] = useState('');
   const [todoColor, setTodoColor] = useState<ItemColorKey | undefined>(undefined);
@@ -218,15 +214,21 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   const resetScheduleForm = () => {
     setEditingTimetableIds([]);
     setScTitle('');
+    setScDays([]);
+    setSameStart('');
+    setSameEnd('');
+    setPerDayTimes({});
     setScLocation('');
     setScColor(undefined);
     setCustomEndTouched(false);
     setTimeInputMode('same');
+    setShowDetails(false);
   };
 
   const resetEventForm = () => {
     setEditingEventId(null);
     setEvTitle('');
+    setEvDate(todayKey);
     setEvEndDate('');
     setEvStart('');
     setEvEnd('');
@@ -234,15 +236,20 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     setEvColor(undefined);
     setEvDateMode('single');
     setEvMultiDates([todayKey]);
+    setEvMultiPicker(todayKey);
+    setShowDetails(false);
   };
 
   const resetTodoForm = () => {
     setEditingRoutineId(null);
     setEditingTaskId(null);
     setTodoTitle('');
+    setTodoDays([]);
+    setTodoDate(todayKey);
     setTodoTime('');
     setTodoColor(undefined);
     setTodoRepeatMode('weekly');
+    setShowDetails(false);
   };
 
   const scrollToForm = () => {
@@ -253,7 +260,11 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
 
   const handleSameStartChange = (nextStart: string) => {
     setSameStart(nextStart);
-    if (!customEndTouched && nextStart) {
+    if (!nextStart) {
+      if (!customEndTouched) setSameEnd('');
+      return;
+    }
+    if (!customEndTouched) {
       setSameEnd(addMinutesToTime(nextStart, 60));
     }
   };
@@ -327,7 +338,9 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   const invalidDayRanges = useMemo(
     () =>
       pendingTimetableEntries.filter(
-        (e) => timeToMinutes(e.startTime) >= timeToMinutes(e.endTime)
+        (e) =>
+          Boolean(e.startTime && e.endTime) &&
+          timeToMinutes(e.startTime) >= timeToMinutes(e.endTime)
       ),
     [pendingTimetableEntries]
   );
@@ -338,6 +351,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     const hits: { dayOfWeek: number; slot: TimetableSlot }[] = [];
 
     for (const entry of pendingTimetableEntries) {
+      if (!entry.startTime || !entry.endTime) continue;
       const eStart = timeToMinutes(entry.startTime);
       const eEnd = timeToMinutes(entry.endTime);
       for (const slot of data.timetable) {
@@ -570,6 +584,13 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     }
     if (orderedScDays.length === 0) {
       onNotice('요일을 1개 이상 선택해 주세요.');
+      return;
+    }
+    const missingTimeDays = pendingTimetableEntries.filter(
+      (e) => !e.startTime || !e.endTime
+    );
+    if (missingTimeDays.length > 0) {
+      onNotice('시작 시간을 선택해 주세요.');
       return;
     }
     if (invalidDayRanges.length > 0) {
@@ -859,9 +880,10 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => {
-                    clearAllEdits();
+                    resetScheduleForm();
+                    resetEventForm();
+                    resetTodoForm();
                     setFormTab(t.id);
-                    setShowDetails(false);
                   }}
                   className={`py-2 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
                     active
@@ -970,7 +992,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                     <label className="text-xs font-semibold text-slate-600">
                       시작 시간 (24시제)
                     </label>
-                    {!showDetails && (
+                    {!showDetails && sameEnd && (
                       <span className="text-[11px] text-slate-400">
                         종료 {sameEnd} (자세히에서 변경)
                       </span>
@@ -979,6 +1001,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   <Time24Input
                     value={sameStart}
                     onChange={handleSameStartChange}
+                    allowEmpty
                     ariaLabel="시작 시간"
                   />
                 </div>
@@ -1045,8 +1068,9 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                         value={sameEnd}
                         onChange={(val) => {
                           setSameEnd(val);
-                          setCustomEndTouched(true);
+                          setCustomEndTouched(Boolean(val));
                         }}
+                        allowEmpty
                         ariaLabel="종료 시간"
                       />
                     </div>
@@ -1078,11 +1102,17 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                             <div className="flex-1 min-w-0">
                               <Time24Input
                                 compact
+                                allowEmpty
                                 value={range.start}
                                 onChange={(val) =>
                                   setPerDayTimes((prev) => ({
                                     ...prev,
-                                    [day]: { ...range, start: val },
+                                    [day]: {
+                                      start: val,
+                                      end:
+                                        range.end ||
+                                        (val ? addMinutesToTime(val, 60) : ''),
+                                    },
                                   }))
                                 }
                                 ariaLabel={`${DAY_LABELS[day]}요일 시작 시간`}
@@ -1092,6 +1122,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                             <div className="flex-1 min-w-0">
                               <Time24Input
                                 compact
+                                allowEmpty
                                 value={range.end}
                                 onChange={(val) =>
                                   setPerDayTimes((prev) => ({

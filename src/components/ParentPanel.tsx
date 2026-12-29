@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   Copy,
   Download,
@@ -114,6 +116,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isDraggingSticker, setIsDraggingSticker] = useState(false);
+  const [showSyncDetails, setShowSyncDetails] = useState(false);
+  const [showStickerDetails, setShowStickerDetails] = useState(false);
 
   // --- Sticker folder state ---
   const [selectedFolderFilter, setSelectedFolderFilter] = useState<string>('all');
@@ -407,29 +411,41 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
 
           return (
           <div className="space-y-4">
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-card space-y-4">
+            <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-card space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2">
-                  <Cloud className="w-5 h-5 text-indigo-600" />
-                  <h2 className="text-base font-bold text-slate-900">
-                    GitHub Gist 실시간 동기화 (SM-T380 · 아이폰 · 부모 폰)
+                <div className="flex items-center gap-2 min-w-0">
+                  <Cloud className="w-5 h-5 text-indigo-600 shrink-0" />
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                    동기화 (GitHub Gist)
                   </h2>
-                </div>
-                <span
-                  className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-                    props.syncStatus === 'synced'
-                      ? 'bg-emerald-100 text-emerald-700'
+                  <span
+                    className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                      props.syncStatus === 'synced'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : props.syncStatus === 'error'
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {props.syncStatus === 'synced'
+                      ? '연결됨'
                       : props.syncStatus === 'error'
-                        ? 'bg-rose-100 text-rose-700'
-                        : 'bg-slate-100 text-slate-600'
-                  }`}
+                        ? '오류'
+                        : '로컬 모드'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSyncDetails((v) => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-600 inline-flex items-center gap-1 shrink-0"
                 >
-                  {props.syncStatus === 'synced'
-                    ? '클라우드 연결됨'
-                    : props.syncStatus === 'error'
-                      ? '동기화 오류'
-                      : '로컬 모드'}
-                </span>
+                  <span>{showSyncDetails ? '접기' : '자세히'}</span>
+                  {showSyncDetails ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
               </div>
 
               {props.syncError && (
@@ -438,6 +454,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                 </div>
               )}
 
+              {showSyncDetails && (
+              <div className="space-y-4 pt-1 border-t border-slate-100">
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1.5">
                 <p className="font-bold text-slate-800">처음 설정하는 방법 (1분 완료)</p>
                 <ol className="list-decimal list-inside space-y-1">
@@ -577,6 +595,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   </div>
                 </div>
               </div>
+              </div>
+              )}
             </section>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -749,19 +769,35 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
             {/* Sticker Folder & Upload Management (inside Settings tab) */}
             <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                  <FolderPlus className="w-4 h-4 text-indigo-600" />
-                  완료 스티커 관리 (폴더 · 업로드)
-                </h2>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                  전체 {data.stickers.length}개 · 약{' '}
-                  {Math.round(
-                    estimateStickerBytes(data.stickers.map((s) => s.dataUrl)) / 1024
+                <div className="flex items-center gap-2 min-w-0">
+                  <FolderPlus className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <h2 className="text-sm font-bold text-slate-900 truncate">
+                    스티커 관리
+                  </h2>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
+                    {data.stickers.length}개 · 약{' '}
+                    {Math.round(
+                      estimateStickerBytes(data.stickers.map((s) => s.dataUrl)) / 1024
+                    )}
+                    KB
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowStickerDetails((v) => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-600 inline-flex items-center gap-1 shrink-0"
+                >
+                  <span>{showStickerDetails ? '접기' : '자세히'}</span>
+                  {showStickerDetails ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                   )}
-                  KB
-                </span>
+                </button>
               </div>
 
+              {showStickerDetails && (
+              <div className="space-y-3 pt-2 border-t border-slate-100">
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -1047,6 +1083,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
                   </div>
                 )}
               </div>
+              </div>
+              )}
             </section>
           </div>
           );
