@@ -273,6 +273,10 @@ export interface DashboardSettings {
   syncIntervalSec: number;
   /** Optional parent memo per childId (or 'all') printed below the weekly timetable */
   timetablePrintMemos?: Record<string, string>;
+  /** Optional right-side memo when split into 2 columns for print */
+  timetablePrintMemosRight?: Record<string, string>;
+  /** Whether to split the print memo into left/right 2 boxes per childId (or 'all') */
+  timetablePrintMemoSplit?: Record<string, boolean>;
   updatedAt: string;
 }
 

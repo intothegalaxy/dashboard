@@ -2289,58 +2289,151 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
           />
         )}
 
-        {/* Print Memo (editable on screen, printed cleanly below weekly timetable) */}
+        {/* Print Memo (editable on screen, single or left/right 2 boxes on print) */}
         {(() => {
-          const currentMemo = data.settings.timetablePrintMemos?.[selectedChild] || '';
+          const leftMemo = data.settings.timetablePrintMemos?.[selectedChild] || '';
+          const rightMemo = data.settings.timetablePrintMemosRight?.[selectedChild] || '';
+          const isSplit = Boolean(
+            data.settings.timetablePrintMemoSplit?.[selectedChild]
+          );
+          const hasAnyMemo = Boolean(leftMemo.trim() || (isSplit && rightMemo.trim()));
+
+          const updateLeftMemo = (val: string) =>
+            onUpdateSettings({
+              timetablePrintMemos: {
+                ...(data.settings.timetablePrintMemos || {}),
+                [selectedChild]: val,
+              },
+            });
+
+          const updateRightMemo = (val: string) =>
+            onUpdateSettings({
+              timetablePrintMemosRight: {
+                ...(data.settings.timetablePrintMemosRight || {}),
+                [selectedChild]: val,
+              },
+            });
+
+          const toggleSplit = (checked: boolean) =>
+            onUpdateSettings({
+              timetablePrintMemoSplit: {
+                ...(data.settings.timetablePrintMemoSplit || {}),
+                [selectedChild]: checked,
+              },
+            });
+
           return (
             <>
-              <div className="pt-3 border-t border-slate-100 space-y-1.5 no-print">
-                <div className="flex items-center justify-between gap-2">
+              <div className="pt-3 border-t border-slate-100 space-y-2 no-print">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="text-xs font-bold text-slate-700">
                     메모{' '}
                     <span className="font-normal text-slate-400">
-                      ({activeChildName} 시간표 프린트 하단에 출력됩니다)
+                      ({activeChildName} 시간표 프린트 하단에 네모박스로 출력)
                     </span>
                   </label>
-                  {currentMemo && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({
-                          timetablePrintMemos: {
-                            ...(data.settings.timetablePrintMemos || {}),
-                            [selectedChild]: '',
-                          },
-                        })
-                      }
-                      className="text-[11px] font-semibold text-slate-400 hover:text-slate-600"
-                    >
-                      지우기
-                    </button>
-                  )}
+                  <div className="flex items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={isSplit}
+                        onChange={(e) => toggleSplit(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>2칸 나누기 (왼쪽·오른쪽)</span>
+                    </label>
+                    {hasAnyMemo && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateSettings({
+                            timetablePrintMemos: {
+                              ...(data.settings.timetablePrintMemos || {}),
+                              [selectedChild]: '',
+                            },
+                            timetablePrintMemosRight: {
+                              ...(data.settings.timetablePrintMemosRight || {}),
+                              [selectedChild]: '',
+                            },
+                          })
+                        }
+                        className="text-[11px] font-semibold text-slate-400 hover:text-slate-600"
+                      >
+                        지우기
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <textarea
-                  rows={3}
-                  value={currentMemo}
-                  onChange={(e) =>
-                    onUpdateSettings({
-                      timetablePrintMemos: {
-                        ...(data.settings.timetablePrintMemos || {}),
-                        [selectedChild]: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="예: 학원 셔틀버스 시간, 준비물, 비상 연락처 등 프린트할 메모를 입력하세요."
-                  className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
-                />
+
+                {isSplit ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        왼쪽 메모
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={leftMemo}
+                        onChange={(e) => updateLeftMemo(e.target.value)}
+                        placeholder="왼쪽 박스에 출력할 메모를 입력하세요."
+                        className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
+                      />
+                    </div>
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        오른쪽 메모
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={rightMemo}
+                        onChange={(e) => updateRightMemo(e.target.value)}
+                        placeholder="오른쪽 박스에 출력할 메모를 입력하세요."
+                        className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <textarea
+                    rows={3}
+                    value={leftMemo}
+                    onChange={(e) => updateLeftMemo(e.target.value)}
+                    placeholder="예: 학원 셔틀버스 시간, 준비물, 비상 연락처 등 프린트할 메모를 입력하세요."
+                    className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
+                  />
+                )}
               </div>
 
-              {currentMemo.trim() && (
-                <div className="hidden print-only mt-3 p-3 rounded-xl border border-slate-300 bg-slate-50/60">
-                  <div className="text-xs font-extrabold text-slate-700 mb-1">메모</div>
-                  <div className="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">
-                    {currentMemo}
-                  </div>
+              {(isSplit || leftMemo.trim()) && (
+                <div className="hidden print-only mt-3">
+                  {isSplit ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="border-2 border-slate-500 bg-white p-3 min-h-[88px]">
+                        <div className="text-[11px] font-extrabold text-slate-700 pb-1 mb-1.5 border-b border-slate-200">
+                          메모
+                        </div>
+                        <div className="text-xs text-slate-900 whitespace-pre-wrap leading-relaxed">
+                          {leftMemo}
+                        </div>
+                      </div>
+                      <div className="border-2 border-slate-500 bg-white p-3 min-h-[88px]">
+                        <div className="text-[11px] font-extrabold text-slate-700 pb-1 mb-1.5 border-b border-slate-200">
+                          메모
+                        </div>
+                        <div className="text-xs text-slate-900 whitespace-pre-wrap leading-relaxed">
+                          {rightMemo}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="border-2 border-slate-500 bg-white p-3 min-h-[88px]">
+                      <div className="text-[11px] font-extrabold text-slate-700 pb-1 mb-1.5 border-b border-slate-200">
+                        메모
+                      </div>
+                      <div className="text-xs text-slate-900 whitespace-pre-wrap leading-relaxed">
+                        {leftMemo}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </>

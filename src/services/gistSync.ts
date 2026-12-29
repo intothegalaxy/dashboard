@@ -68,6 +68,8 @@ export function normalizeDashboardData(raw: Partial<DashboardData>): DashboardDa
       familyTitle: raw.settings?.familyTitle || seed.settings.familyTitle,
       syncIntervalSec: raw.settings?.syncIntervalSec || 30,
       timetablePrintMemos: raw.settings?.timetablePrintMemos || {},
+      timetablePrintMemosRight: raw.settings?.timetablePrintMemosRight || {},
+      timetablePrintMemoSplit: raw.settings?.timetablePrintMemoSplit || {},
       updatedAt: raw.settings?.updatedAt || raw.updatedAt || seed.updatedAt,
     },
     children:
