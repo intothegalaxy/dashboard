@@ -283,9 +283,9 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   };
 
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'schedule', label: '스케줄 관리', icon: <Calendar className="w-4 h-4" /> },
+    { id: 'schedule', label: '스케줄', icon: <Calendar className="w-4 h-4" /> },
     { id: 'tuition', label: '수업료', icon: <Wallet className="w-4 h-4" /> },
-    { id: 'settings', label: '설정·동기화', icon: <Settings className="w-4 h-4" /> },
+    { id: 'settings', label: '설정', icon: <Settings className="w-4 h-4" /> },
   ];
 
   return (

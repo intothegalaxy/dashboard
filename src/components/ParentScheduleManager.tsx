@@ -4,11 +4,12 @@ import {
   Calendar,
   Check,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Pencil,
   Plus,
   Printer,
-  Repeat,
   Trash2,
   X,
 } from 'lucide-react';
@@ -28,11 +29,11 @@ import { TimetableView } from './TimetableView';
 import { ScheduleView } from './ScheduleView';
 import { ChildAvatar } from './ChildAvatar';
 
-type EntryMode = 'schedule' | 'event';
-type ScheduleSubMode = 'timetable' | 'checklist';
+type FormTab = 'schedule' | 'event' | 'todo';
 type TimeInputMode = 'same' | 'perDay';
 type EventDateMode = 'single' | 'multi';
-type ListFilter = 'all' | 'schedule' | 'event';
+type TodoRepeatMode = 'weekly' | 'date';
+type ListFilter = 'all' | FormTab;
 type PreviewMode = 'timetable' | 'calendar';
 
 interface DayTimeRange {
@@ -85,6 +86,14 @@ function sortDaysMonFirst(days: number[]): number[] {
   return [...days].sort((a, b) => (DAY_SORT_INDEX[a] ?? 7) - (DAY_SORT_INDEX[b] ?? 7));
 }
 
+function addMinutesToTime(hhmm: string, deltaMin: number): string {
+  const base = timeToMinutes(hhmm);
+  const clamped = Math.min(23 * 60 + 59, Math.max(0, base + deltaMin));
+  const h = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const m = String(clamped % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
 export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   data,
   todayKey,
@@ -105,39 +114,38 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
 }) => {
   const formRef = useRef<HTMLElement | null>(null);
 
-  // Top mode: 스케줄 (반복 요일) vs 이벤트 (특정 날짜)
-  const [mode, setMode] = useState<EntryMode>('schedule');
-  const [listChildFilter, setListChildFilter] = useState<string>('all');
+  // 1. Top Child Selector: 후니 | 효니 | 모두
+  const [selectedChild, setSelectedChild] = useState<string>(
+    data.children[0]?.id || 'child_1'
+  );
+
+  // 2. Form Mode: 스케줄 | 이벤트 | 할일
+  const [formTab, setFormTab] = useState<FormTab>('schedule');
+  const [showDetails, setShowDetails] = useState(false);
+
+  // Right list & bottom preview controls
   const [listFilter, setListFilter] = useState<ListFilter>('all');
   const [previewMode, setPreviewMode] = useState<PreviewMode>('timetable');
-  const [previewChild, setPreviewChild] = useState<string>('all');
   const [printFixedOnly, setPrintFixedOnly] = useState(true);
 
-  // --- MODE 1: 스케줄 (반복 요일: 고정 시간표 OR 반복 체크 할 일) ---
-  const [scheduleSubMode, setScheduleSubMode] = useState<ScheduleSubMode>('timetable');
+  // --- FORM 1: 스케줄 (고정 시간표) ---
   const [editingTimetableIds, setEditingTimetableIds] = useState<string[]>([]);
-  const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
-
-  const [scChild, setScChild] = useState<string>(data.children[0]?.id || 'child_1');
   const [scTitle, setScTitle] = useState('');
   const [scDays, setScDays] = useState<number[]>([1, 3, 5]);
   const [timeInputMode, setTimeInputMode] = useState<TimeInputMode>('same');
   const [sameStart, setSameStart] = useState('15:00');
-  const [sameEnd, setSameEnd] = useState('16:30');
+  const [sameEnd, setSameEnd] = useState('16:00');
+  const [customEndTouched, setCustomEndTouched] = useState(false);
   const [perDayTimes, setPerDayTimes] = useState<Record<number, DayTimeRange>>({
-    1: { start: '15:00', end: '16:30' },
-    3: { start: '15:00', end: '16:30' },
-    5: { start: '15:00', end: '16:30' },
+    1: { start: '15:00', end: '16:00' },
+    3: { start: '15:00', end: '16:00' },
+    5: { start: '15:00', end: '16:00' },
   });
   const [scLocation, setScLocation] = useState('');
-  const [scRoutineTime, setScRoutineTime] = useState('');
   const [scColor, setScColor] = useState<ItemColorKey | undefined>(undefined);
 
-  // --- MODE 2: 이벤트 (특정 날짜: 일정 OR 체크 할 일) ---
+  // --- FORM 2: 이벤트 (특정 날짜 일정) ---
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-
-  const [evChild, setEvChild] = useState<string>(data.children[0]?.id || 'child_1');
   const [evTitle, setEvTitle] = useState('');
   const [evDateMode, setEvDateMode] = useState<EventDateMode>('single');
   const [evDate, setEvDate] = useState(todayKey);
@@ -147,10 +155,19 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   const [evStart, setEvStart] = useState('');
   const [evEnd, setEvEnd] = useState('');
   const [evMemo, setEvMemo] = useState('');
-  const [evIsChecklist, setEvIsChecklist] = useState(false);
   const [evColor, setEvColor] = useState<ItemColorKey | undefined>(undefined);
 
-  // Known academy / schedule names for quick selection (from Tuition + Timetable)
+  // --- FORM 3: 할일 (아이 체크리스트 — 요일 반복 또는 특정 날짜) ---
+  const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [todoRepeatMode, setTodoRepeatMode] = useState<TodoRepeatMode>('weekly');
+  const [todoTitle, setTodoTitle] = useState('');
+  const [todoDays, setTodoDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [todoDate, setTodoDate] = useState(todayKey);
+  const [todoTime, setTodoTime] = useState('');
+  const [todoColor, setTodoColor] = useState<ItemColorKey | undefined>(undefined);
+
+  // Academy quick-select suggestions (from Tuition + Timetable)
   const academySuggestions = useMemo(() => {
     const namesForChild: string[] = [];
     const namesOther: string[] = [];
@@ -164,46 +181,42 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
       else namesOther.push(name);
     };
 
-    const targetChild = mode === 'schedule' ? scChild : evChild;
-
-    // 1) Tuition payments (academies entered in 수업료 tab — newest first)
     const sortedTuition = [...(data.tuitionPayments || [])].sort((a, b) =>
       b.paidDate.localeCompare(a.paidDate)
     );
     for (const p of sortedTuition) {
-      pushName(p.academyName, targetChild === 'all' || targetChild === 'family' || p.childId === targetChild);
+      pushName(
+        p.academyName,
+        selectedChild === 'all' || p.childId === selectedChild
+      );
     }
-
-    // 2) Existing timetable titles
     for (const s of data.timetable) {
       pushName(
         s.title,
-        targetChild === 'all' || targetChild === 'family' || s.childId === 'all' || s.childId === targetChild
+        selectedChild === 'all' || s.childId === 'all' || s.childId === selectedChild
       );
     }
-
     return [...namesForChild, ...namesOther];
-  }, [data.tuitionPayments, data.timetable, mode, scChild, evChild]);
+  }, [data.tuitionPayments, data.timetable, selectedChild]);
 
   const clearAllEdits = () => {
     setEditingTimetableIds([]);
-    setEditingRoutineId(null);
     setEditingEventId(null);
+    setEditingRoutineId(null);
     setEditingTaskId(null);
   };
 
   const resetScheduleForm = () => {
     setEditingTimetableIds([]);
-    setEditingRoutineId(null);
     setScTitle('');
     setScLocation('');
-    setScRoutineTime('');
     setScColor(undefined);
+    setCustomEndTouched(false);
+    setTimeInputMode('same');
   };
 
   const resetEventForm = () => {
     setEditingEventId(null);
-    setEditingTaskId(null);
     setEvTitle('');
     setEvEndDate('');
     setEvStart('');
@@ -214,10 +227,26 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     setEvMultiDates([todayKey]);
   };
 
+  const resetTodoForm = () => {
+    setEditingRoutineId(null);
+    setEditingTaskId(null);
+    setTodoTitle('');
+    setTodoTime('');
+    setTodoColor(undefined);
+    setTodoRepeatMode('weekly');
+  };
+
   const scrollToForm = () => {
     window.setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 30);
+  };
+
+  const handleSameStartChange = (nextStart: string) => {
+    setSameStart(nextStart);
+    if (!customEndTouched && nextStart) {
+      setSameEnd(addMinutesToTime(nextStart, 60));
+    }
   };
 
   const toggleScheduleDay = (day: number) => {
@@ -225,7 +254,6 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
       if (prev.includes(day)) {
         return prev.filter((d) => d !== day);
       }
-      // When adding a new day, pre-populate its perDayTime from sameStart/sameEnd
       setPerDayTimes((map) =>
         map[day] ? map : { ...map, [day]: { start: sameStart, end: sameEnd } }
       );
@@ -233,7 +261,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     });
   };
 
-  const applyQuickDays = (days: number[]) => {
+  const applyQuickScheduleDays = (days: number[]) => {
     const sorted = sortDaysMonFirst(days);
     setScDays(sorted);
     setPerDayTimes((prev) => {
@@ -245,9 +273,14 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     });
   };
 
+  const toggleTodoDay = (day: number) => {
+    setTodoDays((prev) =>
+      prev.includes(day) ? prev.filter((d) => d !== day) : sortDaysMonFirst([...prev, day])
+    );
+  };
+
   const handleSwitchTimeMode = (nextMode: TimeInputMode) => {
     if (nextMode === 'perDay') {
-      // Seed each currently selected day with sameStart/sameEnd if not already customized
       setPerDayTimes((prev) => {
         const next = { ...prev };
         for (const d of scDays) {
@@ -265,11 +298,10 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     setTimeInputMode(nextMode);
   };
 
-  // Compute pending timetable entries & validate ranges / overlaps
   const orderedScDays = useMemo(() => sortDaysMonFirst(scDays), [scDays]);
 
   const pendingTimetableEntries = useMemo(() => {
-    if (mode !== 'schedule' || scheduleSubMode !== 'timetable') return [];
+    if (formTab !== 'schedule') return [];
     return orderedScDays.map((dayOfWeek) => {
       const range =
         timeInputMode === 'perDay'
@@ -281,7 +313,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
         endTime: range.end,
       };
     });
-  }, [mode, scheduleSubMode, orderedScDays, timeInputMode, perDayTimes, sameStart, sameEnd]);
+  }, [formTab, orderedScDays, timeInputMode, perDayTimes, sameStart, sameEnd]);
 
   const invalidDayRanges = useMemo(
     () =>
@@ -303,7 +335,9 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
         if (ignored.has(slot.id)) continue;
         if (slot.dayOfWeek !== entry.dayOfWeek) continue;
         const childOverlaps =
-          scChild === 'all' || slot.childId === 'all' || slot.childId === scChild;
+          selectedChild === 'all' ||
+          slot.childId === 'all' ||
+          slot.childId === selectedChild;
         if (!childOverlaps) continue;
         const sMin = timeToMinutes(slot.startTime);
         const sEnd = timeToMinutes(slot.endTime);
@@ -318,17 +352,17 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     pendingTimetableEntries,
     editingTimetableIds,
     data.timetable,
-    scChild,
+    selectedChild,
   ]);
 
   const isAnyEditing = Boolean(
     editingTimetableIds.length > 0 ||
-      editingRoutineId ||
       editingEventId ||
+      editingRoutineId ||
       editingTaskId
   );
 
-  // Group fixed timetable slots by (childId, title) for clean display & whole-academy editing
+  // Group fixed timetable slots by (childId, title)
   const timetableGroups = useMemo<TimetableGroup[]>(() => {
     const map = new Map<string, TimetableGroup>();
     for (const slot of data.timetable) {
@@ -363,39 +397,41 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     return groups;
   }, [data.timetable]);
 
-  const matchesChild = (ownerId: string) =>
-    listChildFilter === 'all' ||
+  const matchesSelectedChild = (ownerId: string) =>
+    selectedChild === 'all' ||
     ownerId === 'all' ||
     ownerId === 'family' ||
-    ownerId === listChildFilter;
+    ownerId === selectedChild;
+
+  const childTimetableGroups = timetableGroups.filter((g) =>
+    matchesSelectedChild(g.childId)
+  );
+  const childEvents = data.events
+    .filter((e) => matchesSelectedChild(e.scope))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const childRoutines = data.routines.filter((r) => matchesSelectedChild(r.childId));
+  const childTasks = data.tasks
+    .filter((t) => matchesSelectedChild(t.childId))
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   const filteredTimetableGroups =
-    listFilter === 'all' || listFilter === 'schedule'
-      ? timetableGroups.filter((g) => matchesChild(g.childId))
-      : [];
-
-  const filteredRoutines =
-    listFilter === 'all' || listFilter === 'schedule'
-      ? data.routines.filter((r) => matchesChild(r.childId))
-      : [];
-
+    listFilter === 'all' || listFilter === 'schedule' ? childTimetableGroups : [];
   const filteredEvents =
-    listFilter === 'all' || listFilter === 'event'
-      ? data.events
-          .filter((e) => matchesChild(e.scope))
-          .sort((a, b) => b.date.localeCompare(a.date))
-      : [];
-
+    listFilter === 'all' || listFilter === 'event' ? childEvents : [];
+  const filteredRoutines =
+    listFilter === 'all' || listFilter === 'todo' ? childRoutines : [];
   const filteredTasks =
-    listFilter === 'all' || listFilter === 'event'
-      ? data.tasks
-          .filter((t) => matchesChild(t.childId))
-          .sort((a, b) => b.date.localeCompare(a.date))
-      : [];
+    listFilter === 'all' || listFilter === 'todo' ? childTasks : [];
 
-  const scheduleCount = timetableGroups.length + data.routines.length;
-  const eventCount = data.events.length + data.tasks.length;
-  const totalCount = scheduleCount + eventCount;
+  const scheduleCount = childTimetableGroups.length;
+  const eventCount = childEvents.length;
+  const todoCount = childRoutines.length + childTasks.length;
+  const totalCount = scheduleCount + eventCount + todoCount;
+
+  const activeChildName =
+    selectedChild === 'all'
+      ? '모두'
+      : data.children.find((c) => c.id === selectedChild)?.name || '아이';
 
   const renderColorPicker = (
     selected: ItemColorKey | undefined,
@@ -442,82 +478,45 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   const handleSaveSchedule = () => {
     const title = scTitle.trim();
     if (!title) {
-      onNotice('이름(학원 또는 스케줄 이름)을 입력해 주세요.');
+      onNotice('이름을 입력해 주세요.');
+      return;
+    }
+    if (orderedScDays.length === 0) {
+      onNotice('요일을 1개 이상 선택해 주세요.');
+      return;
+    }
+    if (invalidDayRanges.length > 0) {
+      onNotice('종료 시간이 시작 시간보다 늦도록 확인해 주세요.');
+      return;
+    }
+    if (
+      timetableConflicts.length > 0 &&
+      !window.confirm(
+        `기존 시간표와 시간이 겹치는 항목이 ${timetableConflicts.length}건 있습니다. 그대로 저장할까요?`
+      )
+    ) {
       return;
     }
 
-    if (scheduleSubMode === 'timetable') {
-      if (orderedScDays.length === 0) {
-        onNotice('반복할 요일을 1개 이상 선택해 주세요.');
-        return;
-      }
-      if (invalidDayRanges.length > 0) {
-        onNotice('종료 시간이 시작 시간보다 늦도록 확인해 주세요.');
-        return;
-      }
-      if (
-        timetableConflicts.length > 0 &&
-        !window.confirm(
-          `기존 시간표와 시간이 겹치는 항목이 ${timetableConflicts.length}건 있습니다. 그대로 저장할까요?`
-        )
-      ) {
-        return;
-      }
-
-      const entries: Omit<TimetableSlot, 'id' | 'updatedAt'>[] =
-        pendingTimetableEntries.map((e) => ({
-          childId: scChild,
-          dayOfWeek: e.dayOfWeek,
-          startTime: e.startTime,
-          endTime: e.endTime,
-          title,
-          location: scLocation.trim() || undefined,
-          category: 'academy',
-          color: scColor,
-        }));
-
-      onSaveTimetableGroup(editingTimetableIds, entries);
-      onNotice(
-        editingTimetableIds.length > 0
-          ? `"${title}" 시간표가 수정되었습니다.`
-          : `"${title}" 시간표(${entries.length}개 요일)가 추가되었습니다.`
-      );
-      resetScheduleForm();
-      return;
-    }
-
-    // Repeating checklist (RoutineTemplate)
-    const daysToSave = orderedScDays.length === 7 ? [] : orderedScDays;
-    if (editingRoutineId) {
-      const orig = data.routines.find((r) => r.id === editingRoutineId);
-      if (orig) {
-        onUpdateRoutine({
-          ...orig,
-          childId: scChild,
-          title,
-          category: 'etc',
-          points: 0,
-          daysOfWeek: daysToSave,
-          timeHint: scRoutineTime.trim() || undefined,
-          color: scColor,
-        });
-        onNotice(`"${title}" 반복 체크 할 일이 수정되었습니다.`);
-      }
-      resetScheduleForm();
-    } else {
-      onAddRoutine({
-        childId: scChild,
+    const entries: Omit<TimetableSlot, 'id' | 'updatedAt'>[] =
+      pendingTimetableEntries.map((e) => ({
+        childId: selectedChild,
+        dayOfWeek: e.dayOfWeek,
+        startTime: e.startTime,
+        endTime: e.endTime,
         title,
-        category: 'etc',
-        points: 0,
-        daysOfWeek: daysToSave,
-        timeHint: scRoutineTime.trim() || undefined,
+        location: scLocation.trim() || undefined,
+        category: 'academy',
         color: scColor,
-        active: true,
-      });
-      onNotice(`"${title}" 반복 체크 할 일이 추가되었습니다.`);
-      resetScheduleForm();
-    }
+      }));
+
+    onSaveTimetableGroup(editingTimetableIds, entries);
+    onNotice(
+      editingTimetableIds.length > 0
+        ? `"${title}" 스케줄이 수정되었습니다.`
+        : `"${title}" 스케줄(${entries.length}개 요일)이 추가되었습니다.`
+    );
+    resetScheduleForm();
   };
 
   const handleSaveEvent = () => {
@@ -526,38 +525,14 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
       onNotice('이벤트 이름을 입력해 주세요.');
       return;
     }
+    const scope = selectedChild === 'all' ? 'family' : selectedChild;
 
-    // Editing an existing task
-    if (editingTaskId) {
-      const orig = data.tasks.find((t) => t.id === editingTaskId);
-      if (orig) {
-        const targetChild =
-          evChild === 'family' || evChild === 'all'
-            ? orig.childId
-            : evChild;
-        onUpdateTask({
-          ...orig,
-          childId: targetChild,
-          date: evDate,
-          title,
-          category: 'etc',
-          points: 0,
-          timeHint: evStart.trim() || undefined,
-          color: evColor,
-        });
-        onNotice('체크 할 일이 수정되었습니다.');
-      }
-      resetEventForm();
-      return;
-    }
-
-    // Editing an existing calendar event
     if (editingEventId) {
       const orig = data.events.find((e) => e.id === editingEventId);
       if (orig) {
         onUpdateEvent({
           ...orig,
-          scope: evChild === 'all' ? 'family' : evChild,
+          scope,
           title,
           date: evDate,
           endDate: evEndDate && evEndDate >= evDate ? evEndDate : undefined,
@@ -573,7 +548,6 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
       return;
     }
 
-    // Creating new event or checklist task(s)
     const datesToCreate =
       evDateMode === 'multi'
         ? Array.from(new Set(evMultiDates)).sort()
@@ -584,36 +558,9 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
       return;
     }
 
-    if (evIsChecklist) {
-      const targetChildren =
-        evChild === 'family' || evChild === 'all'
-          ? data.children.map((c) => c.id)
-          : [evChild];
-      for (const dk of datesToCreate) {
-        for (const cid of targetChildren) {
-          onAddTask({
-            childId: cid,
-            date: dk,
-            title,
-            category: 'etc',
-            points: 0,
-            timeHint: evStart.trim() || undefined,
-            color: evColor,
-          });
-        }
-      }
-      onNotice(
-        datesToCreate.length > 1
-          ? `${datesToCreate.length}개 날짜에 체크 할 일이 추가되었습니다.`
-          : '체크 할 일이 추가되었습니다.'
-      );
-      resetEventForm();
-      return;
-    }
-
     for (const dk of datesToCreate) {
       onAddEvent({
-        scope: evChild === 'all' ? 'family' : evChild,
+        scope,
         title,
         date: dk,
         endDate:
@@ -633,6 +580,89 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
         : '이벤트가 추가되었습니다.'
     );
     resetEventForm();
+  };
+
+  const handleSaveTodo = () => {
+    const title = todoTitle.trim();
+    if (!title) {
+      onNotice('할 일 이름을 입력해 주세요.');
+      return;
+    }
+
+    if (editingTaskId) {
+      const orig = data.tasks.find((t) => t.id === editingTaskId);
+      if (orig) {
+        const targetChild = selectedChild === 'all' ? orig.childId : selectedChild;
+        onUpdateTask({
+          ...orig,
+          childId: targetChild,
+          date: todoDate,
+          title,
+          category: 'etc',
+          points: 0,
+          timeHint: todoTime.trim() || undefined,
+          color: todoColor,
+        });
+        onNotice('할 일이 수정되었습니다.');
+      }
+      resetTodoForm();
+      return;
+    }
+
+    if (editingRoutineId) {
+      const orig = data.routines.find((r) => r.id === editingRoutineId);
+      if (orig) {
+        const ordered = sortDaysMonFirst(todoDays);
+        onUpdateRoutine({
+          ...orig,
+          childId: selectedChild,
+          title,
+          category: 'etc',
+          points: 0,
+          daysOfWeek: ordered.length === 7 ? [] : ordered,
+          timeHint: todoTime.trim() || undefined,
+          color: todoColor,
+        });
+        onNotice('할 일이 수정되었습니다.');
+      }
+      resetTodoForm();
+      return;
+    }
+
+    if (todoRepeatMode === 'date') {
+      const targets =
+        selectedChild === 'all'
+          ? data.children.map((c) => c.id)
+          : [selectedChild];
+      for (const cid of targets) {
+        onAddTask({
+          childId: cid,
+          date: todoDate,
+          title,
+          category: 'etc',
+          points: 0,
+          timeHint: todoTime.trim() || undefined,
+          color: todoColor,
+        });
+      }
+      onNotice('특정 날짜 할 일이 추가되었습니다.');
+      resetTodoForm();
+      return;
+    }
+
+    const ordered = sortDaysMonFirst(todoDays);
+    onAddRoutine({
+      childId: selectedChild,
+      title,
+      category: 'etc',
+      points: 0,
+      daysOfWeek: ordered.length === 7 ? [] : ordered,
+      timeHint: todoTime.trim() || undefined,
+      color: todoColor,
+      active: true,
+    });
+    onNotice('반복 할 일이 추가되었습니다.');
+    resetTodoForm();
   };
 
   const handlePrintTimetable = () => {
@@ -660,17 +690,51 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Unified Add/Edit Form + Registered List */}
+    <div className="space-y-4">
+      {/* STEP 2: Top Child Selector (후니 / 효니 / 모두) */}
+      <section className="bg-white rounded-2xl border border-slate-200 p-3 shadow-card flex items-center gap-1.5 overflow-x-auto no-print">
+        {data.children.map((child) => {
+          const active = selectedChild === child.id;
+          const theme = CHILD_COLOR_THEMES[child.color];
+          return (
+            <button
+              key={child.id}
+              type="button"
+              onClick={() => setSelectedChild(child.id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border shrink-0 transition-colors ${
+                active
+                  ? `${theme.pillActive} border-transparent`
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <ChildAvatar child={child} size="sm" />
+              <span>{child.name}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setSelectedChild('all')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold border shrink-0 transition-colors ${
+            selectedChild === 'all'
+              ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          모두
+        </button>
+      </section>
+
+      {/* STEP 3 & 4: 스케줄 / 이벤트 / 할일 Form + Registered List */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 no-print">
-        {/* LEFT: Simplified 2-Mode Form (스케줄 / 이벤트) */}
+        {/* LEFT: Compact Essential-First Form */}
         <section
           ref={formRef}
           className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3.5 shadow-card overflow-hidden"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">
-              {isAnyEditing ? '스케줄·이벤트 수정' : '새 스케줄·이벤트 추가'}
+              {isAnyEditing ? `${activeChildName} 항목 수정` : `${activeChildName} 추가`}
             </h2>
             {isAnyEditing && (
               <button
@@ -678,6 +742,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 onClick={() => {
                   resetScheduleForm();
                   resetEventForm();
+                  resetTodoForm();
                 }}
                 className="text-xs font-semibold text-slate-500 hover:text-slate-700"
               >
@@ -686,110 +751,50 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             )}
           </div>
 
-          {/* Step 1: 처음 옵션 선택 (스케줄 vs 이벤트) */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                clearAllEdits();
-                setMode('schedule');
-              }}
-              className={`p-2.5 rounded-xl border text-left transition-colors min-w-0 ${
-                mode === 'schedule'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              <div className="text-xs font-bold flex items-center gap-1.5">
-                <Repeat className="w-3.5 h-3.5 shrink-0" />
-                <span>스케줄</span>
-              </div>
-              <div
-                className={`text-[10px] mt-0.5 truncate ${
-                  mode === 'schedule' ? 'text-indigo-100' : 'text-slate-400'
-                }`}
-              >
-                요일 반복 (학교·학원·루틴)
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                clearAllEdits();
-                setMode('event');
-              }}
-              className={`p-2.5 rounded-xl border text-left transition-colors min-w-0 ${
-                mode === 'event'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              <div className="text-xs font-bold flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span>이벤트</span>
-              </div>
-              <div
-                className={`text-[10px] mt-0.5 truncate ${
-                  mode === 'event' ? 'text-indigo-100' : 'text-slate-400'
-                }`}
-              >
-                특정 날짜 (시험·일정·숙제)
-              </div>
-            </button>
+          {/* 3-way Form Tabs: 스케줄 | 이벤트 | 할일 */}
+          <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+            {(
+              [
+                { id: 'schedule', label: '스케줄', icon: <Clock className="w-3.5 h-3.5" /> },
+                { id: 'event', label: '이벤트', icon: <Calendar className="w-3.5 h-3.5" /> },
+                { id: 'todo', label: '할일', icon: <CheckSquare className="w-3.5 h-3.5" /> },
+              ] as const
+            ).map((t) => {
+              const active = formTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    clearAllEdits();
+                    setFormTab(t.id);
+                    setShowDetails(false);
+                  }}
+                  className={`py-2 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
+                    active
+                      ? 'bg-white text-indigo-700 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {t.icon}
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* ==================== MODE 1: 스케줄 (요일 반복) ==================== */}
-          {mode === 'schedule' && (
+          {/* ==================== TAB 1: 스케줄 (고정 시간표) ==================== */}
+          {formTab === 'schedule' && (
             <div className="space-y-3">
-              {/* Target child pills */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  대상 선택
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {data.children.map((c) => {
-                    const active = scChild === c.id;
-                    const theme = CHILD_COLOR_THEMES[c.color];
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setScChild(c.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
-                          active
-                            ? `${theme.pillActive} border-transparent`
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        <ChildAvatar child={c} size="xs" />
-                        <span>{c.name}</span>
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => setScChild('all')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                      scChild === 'all'
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    공통
-                  </button>
-                </div>
-              </div>
-
-              {/* Academy / Schedule name + quick-select chips */}
+              {/* 필수 1: 이름 */}
               <div className="space-y-1.5">
-                <label className="block text-[11px] font-semibold text-slate-500">
-                  학원 · 스케줄 이름
+                <label className="block text-xs font-semibold text-slate-600">
+                  이름
                 </label>
                 <input
                   type="text"
                   list="schedule-academy-suggestions"
-                  placeholder="예: 영어학원, 학교, 태권도, 30분 독서"
+                  placeholder="예: 영어학원, 학교, 태권도"
                   value={scTitle}
                   onChange={(e) => setScTitle(e.target.value)}
                   className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -801,8 +806,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 </datalist>
 
                 {academySuggestions.length > 0 && (
-                  <div className="flex flex-wrap gap-1 pt-0.5">
-                    {academySuggestions.slice(0, 10).map((name) => {
+                  <div className="flex flex-wrap gap-1">
+                    {academySuggestions.slice(0, 8).map((name) => {
                       const active = scTitle.trim() === name;
                       return (
                         <button
@@ -823,53 +828,21 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 )}
               </div>
 
-              {/* Sub-type toggle: 고정 시간표 vs 체크 할 일 */}
-              {!isAnyEditing && (
-                <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setScheduleSubMode('timetable')}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
-                      scheduleSubMode === 'timetable'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5" />
-                    시간표 (학교·학원)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setScheduleSubMode('checklist')}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
-                      scheduleSubMode === 'checklist'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    <CheckSquare className="w-3.5 h-3.5" />
-                    체크 할 일 (루틴)
-                  </button>
-                </div>
-              )}
-
-              {/* Repeating Days */}
+              {/* 필수 2: 요일 */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    반복 요일 선택
-                  </span>
+                  <span className="text-xs font-semibold text-slate-600">요일</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => applyQuickDays([1, 2, 3, 4, 5])}
+                      onClick={() => applyQuickScheduleDays([1, 2, 3, 4, 5])}
                       className="text-[11px] font-semibold text-indigo-600 hover:underline"
                     >
                       평일
                     </button>
                     <button
                       type="button"
-                      onClick={() => applyQuickDays([1, 2, 3, 4, 5, 6, 0])}
+                      onClick={() => applyQuickScheduleDays([1, 2, 3, 4, 5, 6, 0])}
                       className="text-[11px] font-semibold text-indigo-600 hover:underline"
                     >
                       매일
@@ -897,9 +870,50 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 </div>
               </div>
 
-              {/* Timetable Time Inputs: 모두 같은 시간 vs 요일별로 다르게 */}
-              {scheduleSubMode === 'timetable' ? (
-                <div className="space-y-2.5">
+              {/* 필수 3: 시작 시간 */}
+              {timeInputMode === 'same' && (
+                <div className="min-w-0">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-600">
+                      시작 시간
+                    </label>
+                    {!showDetails && (
+                      <span className="text-[11px] text-slate-400">
+                        종료 {sameEnd} (자세히에서 변경)
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    type="time"
+                    value={sameStart}
+                    onChange={(e) => handleSameStartChange(e.target.value)}
+                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
+                  />
+                </div>
+              )}
+
+              {/* 자세히 토글 */}
+              <button
+                type="button"
+                onClick={() => setShowDetails((v) => !v)}
+                className="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-600 flex items-center justify-between"
+              >
+                <span>
+                  자세히{' '}
+                  <span className="font-normal text-slate-400">
+                    (종료시간 · 요일별 시간 · 장소 · 색상)
+                  </span>
+                </span>
+                {showDetails ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+
+              {/* 자세히 영역 */}
+              {showDetails && (
+                <div className="space-y-3 pt-1 border-t border-slate-100">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-slate-500">
                       시간 입력 방식
@@ -931,33 +945,23 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   </div>
 
                   {timeInputMode === 'same' ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="min-w-0">
-                        <label className="block text-[11px] text-slate-500 mb-1">
-                          시작 시간
-                        </label>
-                        <input
-                          type="time"
-                          value={sameStart}
-                          onChange={(e) => setSameStart(e.target.value)}
-                          className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <label className="block text-[11px] text-slate-500 mb-1">
-                          종료 시간
-                        </label>
-                        <input
-                          type="time"
-                          value={sameEnd}
-                          onChange={(e) => setSameEnd(e.target.value)}
-                          className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
-                        />
-                      </div>
+                    <div className="min-w-0">
+                      <label className="block text-[11px] text-slate-500 mb-1">
+                        종료 시간
+                      </label>
+                      <input
+                        type="time"
+                        value={sameEnd}
+                        onChange={(e) => {
+                          setSameEnd(e.target.value);
+                          setCustomEndTouched(true);
+                        }}
+                        className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
+                      />
                     </div>
                   ) : orderedScDays.length === 0 ? (
                     <p className="text-xs text-slate-400 text-center py-3 rounded-xl bg-slate-50 border border-dashed border-slate-200">
-                      위에서 반복 요일을 선택하면 요일별 시간 입력칸이 나타납니다.
+                      위에서 요일을 선택하면 요일별 시간 입력칸이 나타납니다.
                     </p>
                   ) : (
                     <div className="space-y-1.5">
@@ -966,7 +970,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                           start: sameStart,
                           end: sameEnd,
                         };
-                        const bad = timeToMinutes(range.start) >= timeToMinutes(range.end);
+                        const bad =
+                          timeToMinutes(range.start) >= timeToMinutes(range.end);
                         return (
                           <div
                             key={day}
@@ -1016,69 +1021,43 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                     className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
 
-                  {invalidDayRanges.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold flex items-center gap-1.5">
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
-                      종료 시간이 시작 시간보다 빠르거나 같은 요일이 있습니다 (
-                      {invalidDayRanges.map((d) => DAY_LABELS[d.dayOfWeek]).join('·')}).
-                    </div>
-                  )}
-
-                  {timetableConflicts.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
-                      <div className="font-bold flex items-center gap-1.5">
-                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                        시간이 겹치는 일정이 {timetableConflicts.length}건 있어요
-                      </div>
-                      <ul className="list-disc list-inside text-[11px] text-amber-800 space-y-0.5">
-                        {timetableConflicts.slice(0, 4).map((c, idx) => {
-                          const owner =
-                            c.slot.childId === 'all'
-                              ? '공통'
-                              : data.children.find((ch) => ch.id === c.slot.childId)
-                                  ?.name;
-                          return (
-                            <li key={`${c.slot.id}_${idx}`}>
-                              {DAY_LABELS[c.dayOfWeek]}요일 {c.slot.startTime}–
-                              {c.slot.endTime} <b>{c.slot.title}</b> ({owner})
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                /* Repeating checklist optional time */
-                <div className="min-w-0">
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    추천 시간 (선택)
-                  </label>
-                  <div className="relative min-w-0">
-                    <input
-                      type="time"
-                      value={/^\d{2}:\d{2}$/.test(scRoutineTime) ? scRoutineTime : ''}
-                      onChange={(e) => setScRoutineTime(e.target.value)}
-                      className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs sm:text-sm"
-                    />
-                    {scRoutineTime && (
-                      <button
-                        type="button"
-                        onClick={() => setScRoutineTime('')}
-                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                        title="시간 지우기"
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    )}
-                  </div>
+                  {renderColorPicker(scColor, setScColor)}
                 </div>
               )}
 
-              {renderColorPicker(scColor, setScColor)}
+              {invalidDayRanges.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  종료 시간이 시작 시간보다 빠르거나 같습니다 (
+                  {invalidDayRanges.map((d) => DAY_LABELS[d.dayOfWeek]).join('·')}).
+                </div>
+              )}
+
+              {timetableConflicts.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    시간이 겹치는 일정이 {timetableConflicts.length}건 있어요
+                  </div>
+                  <ul className="list-disc list-inside text-[11px] text-amber-800 space-y-0.5">
+                    {timetableConflicts.slice(0, 4).map((c, idx) => {
+                      const owner =
+                        c.slot.childId === 'all'
+                          ? '모두'
+                          : data.children.find((ch) => ch.id === c.slot.childId)?.name;
+                      return (
+                        <li key={`${c.slot.id}_${idx}`}>
+                          {DAY_LABELS[c.dayOfWeek]}요일 {c.slot.startTime}–
+                          {c.slot.endTime} <b>{c.slot.title}</b> ({owner})
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
 
               <div className="flex gap-2">
-                {(editingTimetableIds.length > 0 || editingRoutineId) && (
+                {editingTimetableIds.length > 0 && (
                   <button
                     type="button"
                     onClick={resetScheduleForm}
@@ -1089,11 +1068,11 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 )}
                 <button
                   type="button"
-                  disabled={scheduleSubMode === 'timetable' && invalidDayRanges.length > 0}
+                  disabled={invalidDayRanges.length > 0}
                   onClick={handleSaveSchedule}
                   className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
                 >
-                  {editingTimetableIds.length > 0 || editingRoutineId ? (
+                  {editingTimetableIds.length > 0 ? (
                     <>
                       <Check className="w-4 h-4" /> 스케줄 수정 저장
                     </>
@@ -1107,137 +1086,42 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             </div>
           )}
 
-          {/* ==================== MODE 2: 이벤트 (특정 날짜) ==================== */}
-          {mode === 'event' && (
+          {/* ==================== TAB 2: 이벤트 (특정 날짜 일정) ==================== */}
+          {formTab === 'event' && (
             <div className="space-y-3">
-              {/* Target pills */}
+              {/* 필수 1: 이름 */}
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  대상 선택
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {data.children.map((c) => {
-                    const active = evChild === c.id;
-                    const theme = CHILD_COLOR_THEMES[c.color];
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setEvChild(c.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
-                          active
-                            ? `${theme.pillActive} border-transparent`
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        <ChildAvatar child={c} size="xs" />
-                        <span>{c.name}</span>
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => setEvChild('family')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                      evChild === 'family' || evChild === 'all'
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    가족 공통
-                  </button>
-                </div>
-              </div>
-
-              {/* Event title */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  이벤트 · 할 일 이름
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  이름
                 </label>
                 <input
                   type="text"
                   list="schedule-academy-suggestions"
-                  placeholder="예: 수학 단원평가, 치과 예약, 국어 숙제"
+                  placeholder="예: 수학 단원평가, 치과 예약, 가족 나들이"
                   value={evTitle}
                   onChange={(e) => setEvTitle(e.target.value)}
                   className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
-              {/* Single / range date vs Multiple individual dates */}
-              {!editingEventId && !editingTaskId && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    날짜 입력 방식
-                  </span>
-                  <div className="inline-flex bg-slate-100 p-0.5 rounded-lg">
-                    <button
-                      type="button"
-                      onClick={() => setEvDateMode('single')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
-                        evDateMode === 'single'
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-500'
-                      }`}
-                    >
-                      날짜 / 기간
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEvDateMode('multi')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
-                        evDateMode === 'multi'
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-500'
-                      }`}
-                    >
-                      여러 날짜 각각
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {evDateMode === 'single' || editingEventId || editingTaskId ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="min-w-0">
-                    <label className="block text-[11px] text-slate-500 mb-1">
-                      {evIsChecklist ? '날짜' : '시작 날짜'}
-                    </label>
-                    <input
-                      type="date"
-                      value={evDate}
-                      onChange={(e) => setEvDate(e.target.value)}
-                      className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
-                    />
-                  </div>
-                  {!evIsChecklist && (
-                    <div className="min-w-0">
-                      <label className="block text-[11px] text-slate-500 mb-1">
-                        종료 날짜 (선택)
-                      </label>
-                      <div className="relative min-w-0">
-                        <input
-                          type="date"
-                          value={evEndDate}
-                          onChange={(e) => setEvEndDate(e.target.value)}
-                          className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
-                        />
-                        {evEndDate && (
-                          <button
-                            type="button"
-                            onClick={() => setEvEndDate('')}
-                            className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                            title="종료 날짜 지우기"
-                          >
-                            <X className="w-2.5 h-2.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
+              {/* 필수 2: 날짜 (또는 자세히에서 여러 날짜 모드) */}
+              {evDateMode === 'single' || editingEventId ? (
+                <div className="min-w-0">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    날짜
+                  </label>
+                  <input
+                    type="date"
+                    value={evDate}
+                    onChange={(e) => setEvDate(e.target.value)}
+                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
+                  />
                 </div>
               ) : (
                 <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    날짜 (여러 개 추가)
+                  </label>
                   <div className="flex gap-1.5">
                     <input
                       type="date"
@@ -1257,7 +1141,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                       }}
                       className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0"
                     >
-                      + 날짜 추가
+                      + 추가
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1283,85 +1167,149 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 </div>
               )}
 
-              {/* Optional Time */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="min-w-0">
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    시작 시간 (선택)
-                  </label>
-                  <div className="relative min-w-0">
-                    <input
-                      type="time"
-                      value={evStart}
-                      onChange={(e) => setEvStart(e.target.value)}
-                      className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
-                    />
-                    {evStart && (
-                      <button
-                        type="button"
-                        onClick={() => setEvStart('')}
-                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                        title="시작 시간 지우기"
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    )}
-                  </div>
+              {/* 필수 3: 시작 시간 */}
+              <div className="min-w-0">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  시작 시간 <span className="font-normal text-slate-400">(선택)</span>
+                </label>
+                <div className="relative min-w-0">
+                  <input
+                    type="time"
+                    value={evStart}
+                    onChange={(e) => setEvStart(e.target.value)}
+                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
+                  />
+                  {evStart && (
+                    <button
+                      type="button"
+                      onClick={() => setEvStart('')}
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
+                      title="시작 시간 지우기"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  )}
                 </div>
-                {!evIsChecklist && (
-                  <div className="min-w-0">
-                    <label className="block text-[11px] text-slate-500 mb-1">
-                      종료 시간 (선택)
-                    </label>
-                    <div className="relative min-w-0">
-                      <input
-                        type="time"
-                        value={evEnd}
-                        onChange={(e) => setEvEnd(e.target.value)}
-                        className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
-                      />
-                      {evEnd && (
-                        <button
-                          type="button"
-                          onClick={() => setEvEnd('')}
-                          className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                          title="종료 시간 지우기"
-                        >
-                          <X className="w-2.5 h-2.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
               </div>
 
-              {/* Checklist option */}
-              {!editingEventId && !editingTaskId && (
-                <label className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer">
+              {/* 자세히 토글 */}
+              <button
+                type="button"
+                onClick={() => setShowDetails((v) => !v)}
+                className="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-600 flex items-center justify-between"
+              >
+                <span>
+                  자세히{' '}
+                  <span className="font-normal text-slate-400">
+                    (종료날짜 · 여러날짜 · 종료시간 · 메모 · 색상)
+                  </span>
+                </span>
+                {showDetails ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+
+              {showDetails && (
+                <div className="space-y-3 pt-1 border-t border-slate-100">
+                  {!editingEventId && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        날짜 입력 방식
+                      </span>
+                      <div className="inline-flex bg-slate-100 p-0.5 rounded-lg">
+                        <button
+                          type="button"
+                          onClick={() => setEvDateMode('single')}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                            evDateMode === 'single'
+                              ? 'bg-white text-slate-900 shadow-sm'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          날짜 / 기간
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEvDateMode('multi')}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                            evDateMode === 'multi'
+                              ? 'bg-white text-slate-900 shadow-sm'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          여러 날짜 각각
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {(evDateMode === 'single' || editingEventId) && (
+                      <div className="min-w-0">
+                        <label className="block text-[11px] text-slate-500 mb-1">
+                          종료 날짜 (선택)
+                        </label>
+                        <div className="relative min-w-0">
+                          <input
+                            type="date"
+                            value={evEndDate}
+                            onChange={(e) => setEvEndDate(e.target.value)}
+                            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
+                          />
+                          {evEndDate && (
+                            <button
+                              type="button"
+                              onClick={() => setEvEndDate('')}
+                              className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
+                              title="종료 날짜 지우기"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <label className="block text-[11px] text-slate-500 mb-1">
+                        종료 시간 (선택)
+                      </label>
+                      <div className="relative min-w-0">
+                        <input
+                          type="time"
+                          value={evEnd}
+                          onChange={(e) => setEvEnd(e.target.value)}
+                          className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
+                        />
+                        {evEnd && (
+                          <button
+                            type="button"
+                            onClick={() => setEvEnd('')}
+                            className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
+                            title="종료 시간 지우기"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
                   <input
-                    type="checkbox"
-                    checked={evIsChecklist}
-                    onChange={(e) => setEvIsChecklist(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    type="text"
+                    placeholder="메모 / 준비물 (선택)"
+                    value={evMemo}
+                    onChange={(e) => setEvMemo(e.target.value)}
+                    className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
-                  <span>아이 오늘 할 일 체크리스트(완료 체크)로 등록</span>
-                </label>
-              )}
 
-              {!evIsChecklist && (
-                <input
-                  type="text"
-                  placeholder="메모 / 준비물 (선택)"
-                  value={evMemo}
-                  onChange={(e) => setEvMemo(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                />
+                  {renderColorPicker(evColor, setEvColor)}
+                </div>
               )}
-
-              {renderColorPicker(evColor, setEvColor)}
 
               <div className="flex gap-2">
-                {(editingEventId || editingTaskId) && (
+                {editingEventId && (
                   <button
                     type="button"
                     onClick={resetEventForm}
@@ -1375,9 +1323,9 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   onClick={handleSaveEvent}
                   className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
                 >
-                  {editingEventId || editingTaskId ? (
+                  {editingEventId ? (
                     <>
-                      <Check className="w-4 h-4" /> 수정 저장
+                      <Check className="w-4 h-4" /> 이벤트 수정 저장
                     </>
                   ) : (
                     <>
@@ -1388,42 +1336,214 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
               </div>
             </div>
           )}
+
+          {/* ==================== TAB 3: 할일 (체크리스트) ==================== */}
+          {formTab === 'todo' && (
+            <div className="space-y-3">
+              {/* 필수 1: 이름 */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  이름
+                </label>
+                <input
+                  type="text"
+                  placeholder="예: 하루 30분 독서, 수학 문제집 2쪽, 책가방 챙기기"
+                  value={todoTitle}
+                  onChange={(e) => setTodoTitle(e.target.value)}
+                  className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              {/* 필수 2: 요일 (기본 반복) 또는 특정 날짜 */}
+              {todoRepeatMode === 'weekly' && !editingTaskId ? (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-semibold text-slate-600">요일</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTodoDays([1, 2, 3, 4, 5])}
+                        className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                      >
+                        평일
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTodoDays([1, 2, 3, 4, 5, 6, 0])}
+                        className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                      >
+                        매일
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {WEEK_ORDER_MON_FIRST.map((d) => {
+                      const active = todoDays.includes(d);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => toggleTodoDay(d)}
+                          className={`py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {DAY_LABELS[d]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="min-w-0">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    날짜
+                  </label>
+                  <input
+                    type="date"
+                    value={todoDate}
+                    onChange={(e) => setTodoDate(e.target.value)}
+                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
+                  />
+                </div>
+              )}
+
+              {/* 필수 3: 시작 시간 */}
+              <div className="min-w-0">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  시작 시간 <span className="font-normal text-slate-400">(선택)</span>
+                </label>
+                <div className="relative min-w-0">
+                  <input
+                    type="time"
+                    value={/^\d{2}:\d{2}$/.test(todoTime) ? todoTime : ''}
+                    onChange={(e) => setTodoTime(e.target.value)}
+                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
+                  />
+                  {todoTime && (
+                    <button
+                      type="button"
+                      onClick={() => setTodoTime('')}
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
+                      title="시간 지우기"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 자세히 토글 */}
+              <button
+                type="button"
+                onClick={() => setShowDetails((v) => !v)}
+                className="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-600 flex items-center justify-between"
+              >
+                <span>
+                  자세히{' '}
+                  <span className="font-normal text-slate-400">
+                    (특정 날짜 하루만 · 색상)
+                  </span>
+                </span>
+                {showDetails ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+
+              {showDetails && (
+                <div className="space-y-3 pt-1 border-t border-slate-100">
+                  {!editingRoutineId && !editingTaskId && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        반복 설정
+                      </span>
+                      <div className="inline-flex bg-slate-100 p-0.5 rounded-lg">
+                        <button
+                          type="button"
+                          onClick={() => setTodoRepeatMode('weekly')}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                            todoRepeatMode === 'weekly'
+                              ? 'bg-white text-slate-900 shadow-sm'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          요일 반복
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTodoRepeatMode('date')}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                            todoRepeatMode === 'date'
+                              ? 'bg-white text-slate-900 shadow-sm'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          특정 날짜 하루만
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {renderColorPicker(todoColor, setTodoColor)}
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                {(editingRoutineId || editingTaskId) && (
+                  <button
+                    type="button"
+                    onClick={resetTodoForm}
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-bold"
+                  >
+                    취소
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSaveTodo}
+                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  {editingRoutineId || editingTaskId ? (
+                    <>
+                      <Check className="w-4 h-4" /> 할일 수정 저장
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" /> 할일 추가
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
-        {/* RIGHT: Registered Schedule & Event List */}
+        {/* RIGHT: Registered List (filtered by top child selector) */}
         <section className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-800">
-              등록된 스케줄·이벤트 ({totalCount})
+              등록된 목록 · {activeChildName} ({totalCount})
             </h2>
-            <select
-              value={listChildFilter}
-              onChange={(e) => setListChildFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold"
-            >
-              <option value="all">전체 아이</option>
-              {data.children.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
           </div>
 
-          {/* 3-way filter matching the simplified modes */}
           <div className="flex flex-wrap gap-1.5">
             {(
               [
                 { id: 'all', label: `전체 (${totalCount})` },
                 { id: 'schedule', label: `스케줄 (${scheduleCount})` },
                 { id: 'event', label: `이벤트 (${eventCount})` },
+                { id: 'todo', label: `할일 (${todoCount})` },
               ] as const
             ).map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setListFilter(f.id)}
-                className={`px-3 py-1 rounded-xl text-[11px] font-bold border transition-colors ${
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-colors ${
                   listFilter === f.id
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -1434,12 +1554,12 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             ))}
           </div>
 
-          <div className="space-y-2 max-h-[560px] overflow-y-auto pr-0.5">
-            {/* Grouped Fixed Timetable Schedules */}
+          <div className="space-y-2 max-h-[540px] overflow-y-auto pr-0.5">
+            {/* Grouped Timetable Schedules */}
             {filteredTimetableGroups.map((group) => {
               const owner =
                 group.childId === 'all'
-                  ? '공통'
+                  ? '모두'
                   : data.children.find((c) => c.id === group.childId)?.name;
               const colorStyle = group.color
                 ? ITEM_COLOR_THEMES[group.color]
@@ -1462,7 +1582,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 shrink-0">
-                        시간표
+                        스케줄
                       </span>
                       <span className="font-bold text-slate-800 truncate">
                         {group.title}
@@ -1483,10 +1603,9 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                       type="button"
                       onClick={() => {
                         clearAllEdits();
-                        setMode('schedule');
-                        setScheduleSubMode('timetable');
+                        setSelectedChild(group.childId);
+                        setFormTab('schedule');
                         setEditingTimetableIds(group.slots.map((s) => s.id));
-                        setScChild(group.childId);
                         setScTitle(group.title);
                         setScLocation(group.location || '');
                         setScColor(group.color);
@@ -1504,6 +1623,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                         );
                         setSameStart(first.startTime);
                         setSameEnd(first.endTime);
+                        setCustomEndTouched(true);
 
                         const map: Record<number, DayTimeRange> = {};
                         for (const s of group.slots) {
@@ -1514,6 +1634,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                         }
                         setPerDayTimes(map);
                         setTimeInputMode(allSame ? 'same' : 'perDay');
+                        setShowDetails(!allSame || Boolean(group.location || group.color));
                         scrollToForm();
                       }}
                       className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"
@@ -1537,7 +1658,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                           resetScheduleForm();
                         }
                         onDeleteTimetableSlots(ids);
-                        onNotice(`"${group.title}" 시간표가 삭제되었습니다.`);
+                        onNotice(`"${group.title}" 스케줄이 삭제되었습니다.`);
                       }}
                       className="p-1.5 text-slate-400 hover:text-rose-600"
                       title="삭제"
@@ -1549,11 +1670,88 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
               );
             })}
 
-            {/* Repeating Checklist Items */}
+            {/* Calendar Events */}
+            {filteredEvents.map((ev) => {
+              const owner =
+                ev.scope === 'family'
+                  ? '모두'
+                  : data.children.find((c) => c.id === ev.scope)?.name;
+              const colorStyle = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
+              const isEditing = editingEventId === ev.id;
+              return (
+                <div
+                  key={ev.id}
+                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${
+                    isEditing
+                      ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
+                      : colorStyle
+                        ? colorStyle.card
+                        : 'bg-slate-50 border-slate-100'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">
+                        이벤트
+                      </span>
+                      <span className="font-bold text-slate-800 truncate">{ev.title}</span>
+                      <span className="text-slate-500">({owner})</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {ev.date}
+                      {ev.endDate ? ` ~ ${ev.endDate}` : ''}
+                      {ev.startTime
+                        ? ` · ${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''}`
+                        : ''}
+                      {ev.memo ? ` · ${ev.memo}` : ''}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearAllEdits();
+                        setSelectedChild(ev.scope === 'family' ? 'all' : ev.scope);
+                        setFormTab('event');
+                        setEditingEventId(ev.id);
+                        setEvTitle(ev.title);
+                        setEvDate(ev.date);
+                        setEvEndDate(ev.endDate || '');
+                        setEvStart(ev.startTime || '');
+                        setEvEnd(ev.endTime || '');
+                        setEvMemo(ev.memo || '');
+                        setEvColor(ev.color);
+                        setShowDetails(
+                          Boolean(ev.endDate || ev.endTime || ev.memo || ev.color)
+                        );
+                        scrollToForm();
+                      }}
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"
+                      title="수정"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingEventId === ev.id) resetEventForm();
+                        onDeleteEvent(ev.id);
+                      }}
+                      className="p-1.5 text-slate-400 hover:text-rose-600"
+                      title="삭제"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Repeating Todos (Routines) */}
             {filteredRoutines.map((r) => {
               const owner =
                 r.childId === 'all'
-                  ? '공통'
+                  ? '모두'
                   : data.children.find((c) => c.id === r.childId)?.name;
               const daysStr =
                 r.daysOfWeek.length === 0
@@ -1579,7 +1777,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 shrink-0">
-                        체크할일
+                        할일
                       </span>
                       <span
                         className={`font-semibold truncate ${
@@ -1619,18 +1817,19 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                       type="button"
                       onClick={() => {
                         clearAllEdits();
-                        setMode('schedule');
-                        setScheduleSubMode('checklist');
+                        setSelectedChild(r.childId);
+                        setFormTab('todo');
+                        setTodoRepeatMode('weekly');
                         setEditingRoutineId(r.id);
-                        setScChild(r.childId);
-                        setScTitle(r.title);
-                        setScDays(
+                        setTodoTitle(r.title);
+                        setTodoDays(
                           r.daysOfWeek.length === 0
                             ? [1, 2, 3, 4, 5, 6, 0]
                             : sortDaysMonFirst(r.daysOfWeek)
                         );
-                        setScRoutineTime(r.timeHint || '');
-                        setScColor(r.color);
+                        setTodoTime(r.timeHint || '');
+                        setTodoColor(r.color);
+                        setShowDetails(Boolean(r.color));
                         scrollToForm();
                       }}
                       className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"
@@ -1641,7 +1840,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        if (editingRoutineId === r.id) resetScheduleForm();
+                        if (editingRoutineId === r.id) resetTodoForm();
                         onDeleteRoutine(r.id);
                       }}
                       className="p-1.5 text-slate-400 hover:text-rose-600"
@@ -1654,82 +1853,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
               );
             })}
 
-            {/* Calendar Events */}
-            {filteredEvents.map((ev) => {
-              const owner =
-                ev.scope === 'family'
-                  ? '가족'
-                  : data.children.find((c) => c.id === ev.scope)?.name;
-              const colorStyle = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
-              const isEditing = editingEventId === ev.id;
-              return (
-                <div
-                  key={ev.id}
-                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${
-                    isEditing
-                      ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
-                      : colorStyle
-                        ? colorStyle.card
-                        : 'bg-slate-50 border-slate-100'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">
-                        이벤트
-                      </span>
-                      <span className="font-bold text-slate-800 truncate">{ev.title}</span>
-                      <span className="text-slate-500">({owner})</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      {ev.date}
-                      {ev.endDate ? ` ~ ${ev.endDate}` : ''}
-                      {ev.startTime
-                        ? ` · ${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''}`
-                        : ''}
-                      {ev.memo ? ` · ${ev.memo}` : ''}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        clearAllEdits();
-                        setMode('event');
-                        setEditingEventId(ev.id);
-                        setEvIsChecklist(false);
-                        setEvChild(ev.scope);
-                        setEvTitle(ev.title);
-                        setEvDate(ev.date);
-                        setEvEndDate(ev.endDate || '');
-                        setEvStart(ev.startTime || '');
-                        setEvEnd(ev.endTime || '');
-                        setEvMemo(ev.memo || '');
-                        setEvColor(ev.color);
-                        scrollToForm();
-                      }}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"
-                      title="수정"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (editingEventId === ev.id) resetEventForm();
-                        onDeleteEvent(ev.id);
-                      }}
-                      className="p-1.5 text-slate-400 hover:text-rose-600"
-                      title="삭제"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Date-Specific Checklist Tasks */}
+            {/* Date-Specific Todos (Tasks) */}
             {filteredTasks.map((t) => {
               const child = data.children.find((c) => c.id === t.childId);
               const colorStyle = t.color ? ITEM_COLOR_THEMES[t.color] : undefined;
@@ -1748,7 +1872,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">
-                        할 일
+                        할일
                       </span>
                       <ChildAvatar child={child} size="xs" />
                       <span className="font-semibold text-slate-800 truncate">
@@ -1766,14 +1890,15 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                       type="button"
                       onClick={() => {
                         clearAllEdits();
-                        setMode('event');
+                        setSelectedChild(t.childId);
+                        setFormTab('todo');
+                        setTodoRepeatMode('date');
                         setEditingTaskId(t.id);
-                        setEvIsChecklist(true);
-                        setEvChild(t.childId);
-                        setEvTitle(t.title);
-                        setEvDate(t.date);
-                        setEvStart(t.timeHint || '');
-                        setEvColor(t.color);
+                        setTodoTitle(t.title);
+                        setTodoDate(t.date);
+                        setTodoTime(t.timeHint || '');
+                        setTodoColor(t.color);
+                        setShowDetails(Boolean(t.color));
                         scrollToForm();
                       }}
                       className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"
@@ -1784,7 +1909,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        if (editingTaskId === t.id) resetEventForm();
+                        if (editingTaskId === t.id) resetTodoForm();
                         onDeleteTask(t.id);
                       }}
                       className="p-1.5 text-slate-400 hover:text-rose-600"
@@ -1798,31 +1923,33 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             })}
 
             {filteredTimetableGroups.length === 0 &&
-              filteredRoutines.length === 0 &&
               filteredEvents.length === 0 &&
+              filteredRoutines.length === 0 &&
               filteredTasks.length === 0 && (
                 <p className="text-xs text-slate-400 text-center py-10">
-                  해당 조건의 항목이 없습니다.
+                  등록된 항목이 없습니다.
                 </p>
               )}
           </div>
         </section>
       </div>
 
-      {/* Unified Kid-Facing Preview & Print Section */}
+      {/* Kid-Facing Preview & Print Section */}
       <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-4 print-clean-card">
         <div className="hidden print-only pb-2 border-b border-slate-300">
           <h2 className="text-xl font-extrabold text-slate-900">
             {data.settings.familyTitle} —{' '}
-            {previewChild === 'all'
+            {selectedChild === 'all'
               ? '전체 주간 시간표'
-              : `${data.children.find((c) => c.id === previewChild)?.name || ''} 주간 시간표`}
+              : `${activeChildName} 주간 시간표`}
           </h2>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 no-print">
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-sm font-bold text-slate-800">아이 화면 미리보기</h2>
+            <h2 className="text-sm font-bold text-slate-800">
+              아이 화면 미리보기 ({activeChildName})
+            </h2>
             <div className="inline-flex bg-slate-100 p-0.5 rounded-xl">
               <button
                 type="button"
@@ -1845,34 +1972,6 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 }`}
               >
                 이번주 일정
-              </button>
-            </div>
-
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-xl">
-              {data.children.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setPreviewChild(c.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1 ${
-                    previewChild === c.id
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <ChildAvatar child={c} size="xs" /> {c.name}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setPreviewChild('all')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                  previewChild === 'all'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                둘 다 보기
               </button>
             </div>
           </div>
@@ -1903,14 +2002,14 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
           <TimetableView
             data={data}
             todayKey={todayKey}
-            selectedChildId={previewChild === 'all' ? 'both' : previewChild}
+            selectedChildId={selectedChild === 'all' ? 'both' : selectedChild}
             fixedOnly={printFixedOnly}
           />
         ) : (
           <ScheduleView
             data={data}
             todayKey={todayKey}
-            selectedChildId={previewChild === 'all' ? 'both' : previewChild}
+            selectedChildId={selectedChild === 'all' ? 'both' : selectedChild}
             onToggleRoutine={onToggleRoutine}
             onToggleTask={onToggleTask}
             onOpenCompletionSticker={() => {}}
