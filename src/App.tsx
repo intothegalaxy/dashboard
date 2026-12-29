@@ -39,7 +39,8 @@ export default function App() {
   const [selectedChildId, setSelectedChildId] = useState<string>(() => {
     try {
       const saved = localStorage.getItem(SELECTED_CHILD_STORAGE_KEY);
-      if (saved && saved !== 'both') return saved;
+      if (saved === 'both') return 'all';
+      if (saved) return saved;
     } catch {
       // ignore
     }
@@ -120,6 +121,7 @@ export default function App() {
 
   // Ensure selectedChildId is valid when children list changes
   useEffect(() => {
+    if (selectedChildId === 'all') return;
     const exists = data.children.some((c) => c.id === selectedChildId);
     if (!exists && data.children[0]) {
       setSelectedChildId(data.children[0].id);
@@ -324,7 +326,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* Child Switcher Bar */}
+        {/* Child Switcher Bar: 후니 / 효니 / 모두 */}
         <div className="max-w-7xl mx-auto px-3 sm:px-5 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
           {data.children.map((child) => {
             const active = selectedChildId === child.id;
@@ -345,6 +347,17 @@ export default function App() {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setSelectedChildId('all')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border shrink-0 transition-colors ${
+              selectedChildId === 'all'
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            모두
+          </button>
         </div>
       </header>
 
@@ -368,7 +381,7 @@ export default function App() {
           <ScheduleView
             data={data}
             todayKey={todayKey}
-            selectedChildId={selectedChildId}
+            selectedChildId={selectedChildId === 'all' ? 'both' : selectedChildId}
             onToggleRoutine={handleToggleRoutine}
             onToggleTask={handleToggleTask}
             onOpenCompletionSticker={(childId, dateKey) =>

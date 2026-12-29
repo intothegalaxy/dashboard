@@ -54,55 +54,64 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
   const dow = getDayOfWeek(todayKey);
   const stickerMap = new Map(data.stickers.map((s) => [s.id, s]));
 
-  const child = data.children.find((c) => c.id === selectedChildId) || data.children[0];
-  if (!child) return null;
+  const targetChildren =
+    selectedChildId === 'all'
+      ? data.children
+      : [data.children.find((c) => c.id === selectedChildId) || data.children[0]].filter(
+          Boolean
+        );
 
-  const theme = CHILD_COLOR_THEMES[child.color];
-  const daily = getDailyItemsForChild(data, child.id, todayKey);
-  const remainingCount = daily.totalCount - daily.completedCount;
-  const isAllCompleted =
-    daily.totalCount > 0 && daily.completedCount === daily.totalCount;
-  const placedToday = data.placedStickers.find(
-    (p) => p.childId === child.id && p.date === todayKey
-  );
-  const completionSticker =
-    isAllCompleted && placedToday ? stickerMap.get(placedToday.stickerId) : undefined;
-  const streak = calculateChildStreak(data, child.id, todayKey);
-  const weekDateKeys = getWeekDateKeys(todayKey);
-
-  const todaySlots = data.timetable
-    .filter(
-      (s) => s.dayOfWeek === dow && (s.childId === 'all' || s.childId === child.id)
-    )
-    .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
-
-  const todayTimedTasks = daily.tasks.filter((t) => Boolean(t.timeHint?.trim()));
-  const todayTimedEvents = data.events.filter(
-    (ev) =>
-      isDateInRange(todayKey, ev.date, ev.endDate) &&
-      (ev.scope === 'family' || ev.scope === child.id) &&
-      Boolean(ev.startTime?.trim())
-  );
-  const todayTimeline = [
-    ...todaySlots.map((slot) => ({
-      kind: 'slot' as const,
-      sortMin: timeToMinutes(slot.startTime),
-      slot,
-    })),
-    ...todayTimedTasks.map((task) => ({
-      kind: 'task' as const,
-      sortMin: timeToMinutes(task.timeHint || ''),
-      task,
-    })),
-    ...todayTimedEvents.map((ev) => ({
-      kind: 'event' as const,
-      sortMin: timeToMinutes(ev.startTime || ''),
-      ev,
-    })),
-  ].sort((a, b) => a.sortMin - b.sortMin);
+  if (targetChildren.length === 0) return null;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+    <div className="space-y-6">
+      {targetChildren.map((child) => {
+        const theme = CHILD_COLOR_THEMES[child.color];
+        const daily = getDailyItemsForChild(data, child.id, todayKey);
+        const remainingCount = daily.totalCount - daily.completedCount;
+        const isAllCompleted =
+          daily.totalCount > 0 && daily.completedCount === daily.totalCount;
+        const placedToday = data.placedStickers.find(
+          (p) => p.childId === child.id && p.date === todayKey
+        );
+        const completionSticker =
+          isAllCompleted && placedToday ? stickerMap.get(placedToday.stickerId) : undefined;
+        const streak = calculateChildStreak(data, child.id, todayKey);
+        const weekDateKeys = getWeekDateKeys(todayKey);
+
+        const todaySlots = data.timetable
+          .filter(
+            (s) => s.dayOfWeek === dow && (s.childId === 'all' || s.childId === child.id)
+          )
+          .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+
+        const todayTimedTasks = daily.tasks.filter((t) => Boolean(t.timeHint?.trim()));
+        const todayTimedEvents = data.events.filter(
+          (ev) =>
+            isDateInRange(todayKey, ev.date, ev.endDate) &&
+            (ev.scope === 'family' || ev.scope === child.id) &&
+            Boolean(ev.startTime?.trim())
+        );
+        const todayTimeline = [
+          ...todaySlots.map((slot) => ({
+            kind: 'slot' as const,
+            sortMin: timeToMinutes(slot.startTime),
+            slot,
+          })),
+          ...todayTimedTasks.map((task) => ({
+            kind: 'task' as const,
+            sortMin: timeToMinutes(task.timeHint || ''),
+            task,
+          })),
+          ...todayTimedEvents.map((ev) => ({
+            kind: 'event' as const,
+            sortMin: timeToMinutes(ev.startTime || ''),
+            ev,
+          })),
+        ].sort((a, b) => a.sortMin - b.sortMin);
+
+        return (
+          <div key={child.id} className="grid grid-cols-1 md:grid-cols-12 gap-4">
       {/* 1. FIRST (Top on mobile, Top-Left on tablet/desktop): Today's Timetable */}
       <section className="md:col-span-5 flex flex-col gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4">
@@ -277,7 +286,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
           <div className="flex items-center justify-between gap-2 mb-3">
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-indigo-500" />
-              오늘 할 일 체크리스트
+              {selectedChildId === 'all'
+                ? `${child.name}의 오늘 할 일`
+                : '오늘 할 일 체크리스트'}
             </h3>
             <span
               className={`text-xs font-bold shrink-0 ${
@@ -453,7 +464,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-sm font-bold text-slate-700">
-              이번 주 스티커 도장판 (월–일)
+              {selectedChildId === 'all'
+                ? `${child.name}의 이번 주 스티커 도장판 (월–일)`
+                : '이번 주 스티커 도장판 (월–일)'}
             </span>
             {streak > 0 ? (
               <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
@@ -526,6 +539,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
           </div>
         </div>
       </section>
+          </div>
+        );
+      })}
     </div>
   );
 };

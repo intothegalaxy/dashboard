@@ -35,12 +35,15 @@ export const MonthlyEventsView: React.FC<MonthlyEventsViewProps> = ({
     [data.children]
   );
 
-  // Only show events for the selected child or 'family'
+  // Only show events for the selected child (or all children + family when 'all')
   const childEvents = useMemo(
     () =>
       data.events
         .filter(
-          (ev) => ev.scope === 'family' || ev.scope === selectedChildId
+          (ev) =>
+            selectedChildId === 'all' ||
+            ev.scope === 'family' ||
+            ev.scope === selectedChildId
         )
         .sort((a, b) => a.date.localeCompare(b.date)),
     [data.events, selectedChildId]

@@ -28,6 +28,7 @@ import { DAY_LABELS, WEEK_ORDER_MON_FIRST, timeToMinutes } from '../utils/date';
 import { TimetableView } from './TimetableView';
 import { ScheduleView } from './ScheduleView';
 import { ChildAvatar } from './ChildAvatar';
+import { Time24Input } from './Time24Input';
 
 type FormTab = 'schedule' | 'event' | 'todo';
 type TimeInputMode = 'same' | 'perDay';
@@ -967,7 +968,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-semibold text-slate-600">
-                      시작 시간
+                      시작 시간 (24시제)
                     </label>
                     {!showDetails && (
                       <span className="text-[11px] text-slate-400">
@@ -975,11 +976,10 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                       </span>
                     )}
                   </div>
-                  <input
-                    type="time"
+                  <Time24Input
                     value={sameStart}
-                    onChange={(e) => handleSameStartChange(e.target.value)}
-                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
+                    onChange={handleSameStartChange}
+                    ariaLabel="시작 시간"
                   />
                 </div>
               )}
@@ -1039,16 +1039,15 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   {timeInputMode === 'same' ? (
                     <div className="min-w-0">
                       <label className="block text-[11px] text-slate-500 mb-1">
-                        종료 시간
+                        종료 시간 (24시제)
                       </label>
-                      <input
-                        type="time"
+                      <Time24Input
                         value={sameEnd}
-                        onChange={(e) => {
-                          setSameEnd(e.target.value);
+                        onChange={(val) => {
+                          setSameEnd(val);
                           setCustomEndTouched(true);
                         }}
-                        className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
+                        ariaLabel="종료 시간"
                       />
                     </div>
                   ) : orderedScDays.length === 0 ? (
@@ -1073,32 +1072,36 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                                 : 'bg-slate-50 border-slate-200'
                             }`}
                           >
-                            <span className="w-7 text-center text-xs font-extrabold text-indigo-700 shrink-0">
+                            <span className="w-6 text-center text-xs font-extrabold text-indigo-700 shrink-0">
                               {DAY_LABELS[day]}
                             </span>
-                            <input
-                              type="time"
-                              value={range.start}
-                              onChange={(e) =>
-                                setPerDayTimes((prev) => ({
-                                  ...prev,
-                                  [day]: { ...range, start: e.target.value },
-                                }))
-                              }
-                              className="flex-1 min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"
-                            />
+                            <div className="flex-1 min-w-0">
+                              <Time24Input
+                                compact
+                                value={range.start}
+                                onChange={(val) =>
+                                  setPerDayTimes((prev) => ({
+                                    ...prev,
+                                    [day]: { ...range, start: val },
+                                  }))
+                                }
+                                ariaLabel={`${DAY_LABELS[day]}요일 시작 시간`}
+                              />
+                            </div>
                             <span className="text-xs text-slate-400 shrink-0">~</span>
-                            <input
-                              type="time"
-                              value={range.end}
-                              onChange={(e) =>
-                                setPerDayTimes((prev) => ({
-                                  ...prev,
-                                  [day]: { ...range, end: e.target.value },
-                                }))
-                              }
-                              className="flex-1 min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"
-                            />
+                            <div className="flex-1 min-w-0">
+                              <Time24Input
+                                compact
+                                value={range.end}
+                                onChange={(val) =>
+                                  setPerDayTimes((prev) => ({
+                                    ...prev,
+                                    [day]: { ...range, end: val },
+                                  }))
+                                }
+                                ariaLabel={`${DAY_LABELS[day]}요일 종료 시간`}
+                              />
+                            </div>
                           </div>
                         );
                       })}
@@ -1262,26 +1265,14 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
               {/* 필수 3: 시작 시간 */}
               <div className="min-w-0">
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  시작 시간 <span className="font-normal text-slate-400">(선택)</span>
+                  시작 시간 <span className="font-normal text-slate-400">(24시제 · 선택)</span>
                 </label>
-                <div className="relative min-w-0">
-                  <input
-                    type="time"
-                    value={evStart}
-                    onChange={(e) => setEvStart(e.target.value)}
-                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
-                  />
-                  {evStart && (
-                    <button
-                      type="button"
-                      onClick={() => setEvStart('')}
-                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                      title="시작 시간 지우기"
-                    >
-                      <X className="w-2.5 h-2.5" />
-                    </button>
-                  )}
-                </div>
+                <Time24Input
+                  value={evStart}
+                  onChange={setEvStart}
+                  allowEmpty
+                  ariaLabel="이벤트 시작 시간"
+                />
               </div>
 
               {/* 자세히 토글 */}
@@ -1367,24 +1358,12 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                       <label className="block text-[11px] text-slate-500 mb-1">
                         종료 시간 (선택)
                       </label>
-                      <div className="relative min-w-0">
-                        <input
-                          type="time"
-                          value={evEnd}
-                          onChange={(e) => setEvEnd(e.target.value)}
-                          className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
-                        />
-                        {evEnd && (
-                          <button
-                            type="button"
-                            onClick={() => setEvEnd('')}
-                            className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                            title="종료 시간 지우기"
-                          >
-                            <X className="w-2.5 h-2.5" />
-                          </button>
-                        )}
-                      </div>
+                      <Time24Input
+                        value={evEnd}
+                        onChange={setEvEnd}
+                        allowEmpty
+                        ariaLabel="이벤트 종료 시간"
+                      />
                     </div>
                   </div>
 
@@ -1505,26 +1484,14 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
               {/* 필수 3: 시작 시간 */}
               <div className="min-w-0">
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  시작 시간 <span className="font-normal text-slate-400">(선택)</span>
+                  시작 시간 <span className="font-normal text-slate-400">(24시제 · 선택)</span>
                 </label>
-                <div className="relative min-w-0">
-                  <input
-                    type="time"
-                    value={/^\d{2}:\d{2}$/.test(todoTime) ? todoTime : ''}
-                    onChange={(e) => setTodoTime(e.target.value)}
-                    className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm"
-                  />
-                  {todoTime && (
-                    <button
-                      type="button"
-                      onClick={() => setTodoTime('')}
-                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
-                      title="시간 지우기"
-                    >
-                      <X className="w-2.5 h-2.5" />
-                    </button>
-                  )}
-                </div>
+                <Time24Input
+                  value={/^\d{2}:\d{2}$/.test(todoTime) ? todoTime : ''}
+                  onChange={setTodoTime}
+                  allowEmpty
+                  ariaLabel="할일 시작 시간"
+                />
               </div>
 
               {/* 자세히 토글 */}
