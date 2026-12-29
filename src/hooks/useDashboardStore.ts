@@ -33,12 +33,41 @@ import {
   DEFAULT_EPOCH,
   LEGACY_SAMPLE_IDS,
 } from '../data/seedData';
+import {
+  GateDeviceRole,
+  GateDeviceStatus,
+  UnauthorizedDeviceError,
+  WORKER_GATE_URL,
+  checkDeviceStatus,
+  listManagedDevices,
+  pushToWorker,
+  syncWithWorker,
+} from '../services/workerGate';
+
+const GATE_APPROVED_CACHE_KEY = 'kids_dashboard_gate_approved_v1';
+const GATE_ROLE_CACHE_KEY = 'kids_dashboard_gate_role_v1';
 
 export function useDashboardStore() {
+  const useWorkerGate = Boolean(WORKER_GATE_URL);
   const [data, setData] = useState<DashboardData>(() => loadLocalData());
   const [syncConfig, setSyncConfig] = useState<GistSyncConfig>(() => loadSyncConfig());
+  const [gateStatus, setGateStatus] = useState<GateDeviceStatus | 'checking'>(() =>
+    useWorkerGate ? 'checking' : 'approved'
+  );
+  const [gateRole, setGateRole] = useState<GateDeviceRole | null>(() => {
+    try {
+      const saved = localStorage.getItem(GATE_ROLE_CACHE_KEY);
+      if (saved === 'parent' || saved === 'member') return saved;
+    } catch {
+      // ignore
+    }
+    return null;
+  });
+  const [gateDeviceName, setGateDeviceName] = useState<string>('');
+  const [pendingDeviceCount, setPendingDeviceCount] = useState<number>(0);
+
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
-    loadSyncConfig().enabled ? 'syncing' : 'local'
+    useWorkerGate || loadSyncConfig().enabled ? 'syncing' : 'local'
   );
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -47,12 +76,97 @@ export function useDashboardStore() {
   dataRef.current = data;
   const configRef = useRef(syncConfig);
   configRef.current = syncConfig;
+  const gateStatusRef = useRef(gateStatus);
+  gateStatusRef.current = gateStatus;
+  const gateRoleRef = useRef(gateRole);
+  gateRoleRef.current = gateRole;
   const isSyncingRef = useRef(false);
   const pushTimerRef = useRef<number | null>(null);
   const pendingPushRef = useRef(false);
   const mutationSeqRef = useRef(0);
 
+  const clearCachedFamilyDataOnRevoke = useCallback(() => {
+    try {
+      localStorage.removeItem(GATE_APPROVED_CACHE_KEY);
+      localStorage.removeItem(GATE_ROLE_CACHE_KEY);
+      localStorage.removeItem('kids_dashboard_data_v1');
+    } catch {
+      // ignore
+    }
+    const empty = createInitialSeedData();
+    dataRef.current = empty;
+    setData(empty);
+  }, []);
+
+  const refreshPendingDeviceCount = useCallback(async () => {
+    if (!useWorkerGate || gateRoleRef.current !== 'parent') return;
+    try {
+      const { devices } = await listManagedDevices();
+      setPendingDeviceCount(devices.filter((d) => d.status === 'pending').length);
+    } catch {
+      // ignore non-critical badge error
+    }
+  }, [useWorkerGate]);
+
   const runSync = useCallback(async (pushLocalChanges: boolean) => {
+    if (useWorkerGate) {
+      if (gateStatusRef.current !== 'approved') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncStatus('offline');
+        return;
+      }
+      if (isSyncingRef.current) {
+        if (pushLocalChanges) pendingPushRef.current = true;
+        return;
+      }
+
+      isSyncingRef.current = true;
+      setSyncStatus('syncing');
+      setSyncError(null);
+
+      try {
+        const seqBefore = mutationSeqRef.current;
+        const { merged } = await syncWithWorker(
+          () => dataRef.current,
+          pushLocalChanges
+        );
+
+        if (mutationSeqRef.current !== seqBefore) {
+          const reconciled = mergeDashboardData(dataRef.current, merged);
+          dataRef.current = reconciled;
+          setData(reconciled);
+          saveLocalData(reconciled);
+          pendingPushRef.current = true;
+        } else {
+          dataRef.current = merged;
+          setData(merged);
+          saveLocalData(merged);
+        }
+
+        setSyncStatus('synced');
+        setLastSyncAt(new Date());
+        void refreshPendingDeviceCount();
+      } catch (err) {
+        if (err instanceof UnauthorizedDeviceError) {
+          clearCachedFamilyDataOnRevoke();
+          gateStatusRef.current = err.status;
+          setGateStatus(err.status);
+          setGateRole(null);
+          setSyncStatus('local');
+          return;
+        }
+        setSyncStatus('error');
+        setSyncError(err instanceof Error ? err.message : '동기화 오류');
+      } finally {
+        isSyncingRef.current = false;
+        if (pendingPushRef.current && gateStatusRef.current === 'approved') {
+          pendingPushRef.current = false;
+          void runSync(true);
+        }
+      }
+      return;
+    }
+
     const cfg = configRef.current;
     if (!cfg.enabled || !cfg.token || !cfg.gistId) {
       setSyncStatus('local');
@@ -105,10 +219,13 @@ export function useDashboardStore() {
         void runSync(true);
       }
     }
-  }, []);
+  }, [useWorkerGate, clearCachedFamilyDataOnRevoke, refreshPendingDeviceCount]);
 
   const schedulePush = useCallback(() => {
-    if (!configRef.current.enabled) return;
+    const canPush = useWorkerGate
+      ? gateStatusRef.current === 'approved'
+      : configRef.current.enabled;
+    if (!canPush) return;
     if (pushTimerRef.current !== null) {
       window.clearTimeout(pushTimerRef.current);
     }
@@ -116,7 +233,90 @@ export function useDashboardStore() {
       pushTimerRef.current = null;
       void runSync(true);
     }, 800);
-  }, [runSync]);
+  }, [runSync, useWorkerGate]);
+
+  // Initial Worker gate status verification on mount
+  useEffect(() => {
+    if (!useWorkerGate) return;
+    let active = true;
+
+    const verify = async () => {
+      try {
+        const res = await checkDeviceStatus();
+        if (!active) return;
+        if (res.status === 'approved') {
+          try {
+            localStorage.setItem(GATE_APPROVED_CACHE_KEY, '1');
+            if (res.role) localStorage.setItem(GATE_ROLE_CACHE_KEY, res.role);
+          } catch {
+            // ignore
+          }
+          gateStatusRef.current = 'approved';
+          gateRoleRef.current = res.role || 'member';
+          setGateStatus('approved');
+          setGateRole(res.role || 'member');
+          if (res.name) setGateDeviceName(res.name);
+        } else {
+          if (res.status === 'revoked') {
+            clearCachedFamilyDataOnRevoke();
+          }
+          gateStatusRef.current = res.status;
+          gateRoleRef.current = null;
+          setGateStatus(res.status);
+          setGateRole(null);
+          if (res.name) setGateDeviceName(res.name);
+        }
+      } catch {
+        if (!active) return;
+        const wasApproved =
+          typeof localStorage !== 'undefined' &&
+          localStorage.getItem(GATE_APPROVED_CACHE_KEY) === '1';
+        if (wasApproved) {
+          gateStatusRef.current = 'approved';
+          setGateStatus('approved');
+          setSyncStatus('offline');
+        } else {
+          gateStatusRef.current = 'unknown';
+          setGateStatus('unknown');
+        }
+      }
+    };
+
+    void verify();
+    return () => {
+      active = false;
+    };
+  }, [useWorkerGate, clearCachedFamilyDataOnRevoke]);
+
+  const handleGateApproved = useCallback(
+    (role: GateDeviceRole, name?: string) => {
+      try {
+        localStorage.setItem(GATE_APPROVED_CACHE_KEY, '1');
+        localStorage.setItem(GATE_ROLE_CACHE_KEY, role);
+      } catch {
+        // ignore
+      }
+      gateStatusRef.current = 'approved';
+      gateRoleRef.current = role;
+      setGateStatus('approved');
+      setGateRole(role);
+      if (name) setGateDeviceName(name);
+      void runSync(false);
+    },
+    [runSync]
+  );
+
+  const handleGateStatusChange = useCallback(
+    (next: GateDeviceStatus, name?: string) => {
+      if (next === 'revoked') {
+        clearCachedFamilyDataOnRevoke();
+      }
+      gateStatusRef.current = next;
+      setGateStatus(next);
+      if (name) setGateDeviceName(name);
+    },
+    [clearCachedFamilyDataOnRevoke]
+  );
 
   const mutate = useCallback(
     (updater: (prev: DashboardData, nowIso: string) => DashboardData) => {
@@ -136,8 +336,11 @@ export function useDashboardStore() {
 
   // Initial sync + periodic polling + visibility wakeup (great for SM-T380 & iPhone XS)
   useEffect(() => {
-    if (!syncConfig.enabled) {
-      setSyncStatus('local');
+    const syncActive = useWorkerGate
+      ? gateStatus === 'approved'
+      : syncConfig.enabled;
+    if (!syncActive) {
+      if (!useWorkerGate) setSyncStatus('local');
       return;
     }
 
@@ -167,7 +370,15 @@ export function useDashboardStore() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('online', handleOnline);
     };
-  }, [syncConfig.enabled, syncConfig.gistId, syncConfig.token, data.settings.syncIntervalSec, runSync]);
+  }, [
+    useWorkerGate,
+    gateStatus,
+    syncConfig.enabled,
+    syncConfig.gistId,
+    syncConfig.token,
+    data.settings.syncIntervalSec,
+    runSync,
+  ]);
 
   // Actions
   const toggleRoutine = useCallback(
@@ -880,21 +1091,28 @@ export function useDashboardStore() {
     dataRef.current = fresh;
     setData(fresh);
     saveLocalData(fresh);
-    if (configRef.current.enabled) {
+    if (useWorkerGate && gateStatusRef.current === 'approved') {
+      void pushToWorker(fresh).catch(() => {});
+    } else if (configRef.current.enabled) {
       void pushToGist(configRef.current, fresh).catch(() => {});
     }
-  }, []);
+  }, [useWorkerGate]);
 
-  const replaceAllData = useCallback((nextData: DashboardData) => {
-    const stamped = { ...nextData, updatedAt: new Date().toISOString() };
-    mutationSeqRef.current += 1;
-    dataRef.current = stamped;
-    setData(stamped);
-    saveLocalData(stamped);
-    if (configRef.current.enabled) {
-      void pushToGist(configRef.current, stamped).catch(() => {});
-    }
-  }, []);
+  const replaceAllData = useCallback(
+    (nextData: DashboardData) => {
+      const stamped = { ...nextData, updatedAt: new Date().toISOString() };
+      mutationSeqRef.current += 1;
+      dataRef.current = stamped;
+      setData(stamped);
+      saveLocalData(stamped);
+      if (useWorkerGate && gateStatusRef.current === 'approved') {
+        void pushToWorker(stamped).catch(() => {});
+      } else if (configRef.current.enabled) {
+        void pushToGist(configRef.current, stamped).catch(() => {});
+      }
+    },
+    [useWorkerGate]
+  );
 
   const applySyncConfig = useCallback(
     async (
@@ -958,6 +1176,14 @@ export function useDashboardStore() {
     syncStatus,
     lastSyncAt,
     syncError,
+    useWorkerGate,
+    gateStatus,
+    gateRole,
+    gateDeviceName,
+    pendingDeviceCount,
+    setPendingDeviceCount,
+    handleGateApproved,
+    handleGateStatusChange,
     manualSync: () => runSync(true),
     applySyncConfig,
     toggleRoutine,

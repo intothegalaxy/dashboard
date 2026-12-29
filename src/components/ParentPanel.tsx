@@ -46,6 +46,8 @@ import {
 import { ChildAvatar } from './ChildAvatar';
 import { ParentScheduleManager } from './ParentScheduleManager';
 import { ParentTuitionManager } from './ParentTuitionManager';
+import { DeviceManagerPanel } from './DeviceManagerPanel';
+import { GateDeviceRole, WORKER_GATE_URL } from '../services/workerGate';
 
 type AdminTab = 'schedule' | 'tuition' | 'settings';
 
@@ -55,6 +57,9 @@ interface ParentPanelProps {
   syncConfig: GistSyncConfig;
   syncStatus: SyncStatus;
   syncError: string | null;
+  gateRole: GateDeviceRole | null;
+  pendingDeviceCount: number;
+  onPendingDeviceCountChange: (count: number) => void;
   onExit: () => void;
   onManualSync: () => Promise<void>;
   onApplySyncConfig: (
@@ -293,10 +298,15 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
     e.target.value = '';
   };
 
-  const tabs: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
+  const tabs: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'schedule', label: '스케줄', icon: <Calendar className="w-4 h-4" /> },
     { id: 'tuition', label: '수업료', icon: <Wallet className="w-4 h-4" /> },
-    { id: 'settings', label: '설정', icon: <Settings className="w-4 h-4" /> },
+    {
+      id: 'settings',
+      label: '설정',
+      icon: <Settings className="w-4 h-4" />,
+      badge: props.pendingDeviceCount || undefined,
+    },
   ];
 
   return (
@@ -315,7 +325,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
             </button>
             <h1 className="text-sm sm:text-base font-bold">부모 관리 모드</h1>
           </div>
-          {props.syncConfig.enabled && (
+          {(Boolean(WORKER_GATE_URL) || props.syncConfig.enabled) && (
             <button
               type="button"
               onClick={() => void props.onManualSync()}
@@ -344,6 +354,11 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
             >
               {t.icon}
               {t.label}
+              {t.badge ? (
+                <span className="px-1.5 rounded-full bg-rose-500 text-white text-[10px]">
+                  {t.badge}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
@@ -412,6 +427,15 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
 
           return (
           <div className="space-y-4">
+            {Boolean(WORKER_GATE_URL) && (
+              <DeviceManagerPanel
+                gateRole={props.gateRole}
+                onNotice={showNotice}
+                onPendingCountChange={props.onPendingDeviceCountChange}
+              />
+            )}
+
+            {!WORKER_GATE_URL && (
             <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-card space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -599,6 +623,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
               </div>
               )}
             </section>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-card space-y-3">

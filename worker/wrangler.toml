@@ -1,0 +1,10 @@
+name = "family-dashboard-gate"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://intothegalaxy.github.io,http://localhost:5173,http://localhost:4173"
+
+[[kv_namespaces]]
+binding = "DASHBOARD_KV"
+id = "b088b64b76e14e23b9eaf1eb7ead6e58"

@@ -20,6 +20,7 @@ import { PinModal } from './components/PinModal';
 import { ParentPanel } from './components/ParentPanel';
 import { StickerPickerModal } from './components/StickerPickerModal';
 import { ChildAvatar } from './components/ChildAvatar';
+import { DeviceLockScreen } from './components/DeviceLockScreen';
 import { decodeSetupCode } from './services/gistSync';
 import { getDailyItemsForChild, getRoutineCompletionKey } from './utils/points';
 import { RoutineTemplate } from './types/dashboard';
@@ -175,6 +176,18 @@ export default function App() {
     }
   };
 
+  // Block all family UI & data until this device is approved by Cloudflare Worker Gate
+  if (store.useWorkerGate && store.gateStatus !== 'approved') {
+    return (
+      <DeviceLockScreen
+        status={store.gateStatus}
+        initialDeviceName={store.gateDeviceName}
+        onApproved={store.handleGateApproved}
+        onStatusChange={store.handleGateStatusChange}
+      />
+    );
+  }
+
   if (parentMode) {
     return (
       <ParentPanel
@@ -183,6 +196,9 @@ export default function App() {
         syncConfig={syncConfig}
         syncStatus={syncStatus}
         syncError={store.syncError}
+        gateRole={store.gateRole}
+        pendingDeviceCount={store.pendingDeviceCount}
+        onPendingDeviceCountChange={store.setPendingDeviceCount}
         onExit={() => setParentMode(false)}
         onManualSync={store.manualSync}
         onApplySyncConfig={store.applySyncConfig}
@@ -266,11 +282,11 @@ export default function App() {
 
           {/* Right Controls: Sync, Fullscreen (tablet/desktop), Parent Mode */}
           <div className="flex items-center gap-1.5">
-            {syncConfig.enabled ? (
+            {store.useWorkerGate || syncConfig.enabled ? (
               <button
                 type="button"
                 onClick={() => void store.manualSync()}
-                title={store.syncError || 'GitHub Gist 동기화'}
+                title={store.syncError || '실시간 클라우드 동기화'}
                 className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
                   syncStatus === 'error'
                     ? 'bg-rose-50 border-rose-200 text-rose-700'
@@ -323,6 +339,11 @@ export default function App() {
             >
               <Lock className="w-3.5 h-3.5" />
               <span>부모 모드</span>
+              {store.pendingDeviceCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                  {store.pendingDeviceCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
