@@ -179,6 +179,8 @@ export interface TimetableSlot {
   dayOfWeek: number; // 0=일..6=토
   startTime: string; // "HH:mm"
   endTime: string; // "HH:mm"
+  startDate?: string; // optional "YYYY-MM-DD"
+  endDate?: string; // optional "YYYY-MM-DD"
   title: string;
   location?: string;
   category: TimetableCategory;

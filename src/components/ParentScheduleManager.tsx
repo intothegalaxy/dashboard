@@ -24,7 +24,12 @@ import {
   TimetableSlot,
   TodoTask,
 } from '../types/dashboard';
-import { DAY_LABELS, WEEK_ORDER_MON_FIRST, timeToMinutes } from '../utils/date';
+import {
+  DAY_LABELS,
+  WEEK_ORDER_MON_FIRST,
+  doOptionalDateRangesOverlap,
+  timeToMinutes,
+} from '../utils/date';
 import { TimetableView } from './TimetableView';
 import { ScheduleView } from './ScheduleView';
 import { ChildAvatar } from './ChildAvatar';
@@ -47,6 +52,8 @@ interface TimetableGroup {
   childId: string;
   title: string;
   slots: TimetableSlot[];
+  startDate?: string;
+  endDate?: string;
   color?: ItemColorKey;
   location?: string;
 }
@@ -146,6 +153,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   const [sameEnd, setSameEnd] = useState('');
   const [customEndTouched, setCustomEndTouched] = useState(false);
   const [perDayTimes, setPerDayTimes] = useState<Record<number, DayTimeRange>>({});
+  const [scStartDate, setScStartDate] = useState('');
+  const [scEndDate, setScEndDate] = useState('');
   const [scLocation, setScLocation] = useState('');
   const [scColor, setScColor] = useState<ItemColorKey | undefined>(undefined);
 
@@ -218,6 +227,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     setSameStart('');
     setSameEnd('');
     setPerDayTimes({});
+    setScStartDate('');
+    setScEndDate('');
     setScLocation('');
     setScColor(undefined);
     setCustomEndTouched(false);
@@ -362,6 +373,14 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
           slot.childId === 'all' ||
           slot.childId === selectedChild;
         if (!childOverlaps) continue;
+        if (
+          !doOptionalDateRangesOverlap(
+            { startDate: scStartDate || undefined, endDate: scEndDate || undefined },
+            slot
+          )
+        ) {
+          continue;
+        }
         const sMin = timeToMinutes(slot.startTime);
         const sEnd = timeToMinutes(slot.endTime);
         if (eStart < sEnd && eEnd > sMin) {
@@ -376,6 +395,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
     editingTimetableIds,
     data.timetable,
     selectedChild,
+    scStartDate,
+    scEndDate,
   ]);
 
   const isAnyEditing = Boolean(
@@ -385,11 +406,11 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
       editingTaskId
   );
 
-  // Group fixed timetable slots by (childId, title)
+  // Group fixed timetable slots by (childId, title, startDate, endDate)
   const timetableGroups = useMemo<TimetableGroup[]>(() => {
     const map = new Map<string, TimetableGroup>();
     for (const slot of data.timetable) {
-      const key = `${slot.childId}::${slot.title.trim()}`;
+      const key = `${slot.childId}::${slot.title.trim()}::${slot.startDate || ''}::${slot.endDate || ''}`;
       const existing = map.get(key);
       if (existing) {
         existing.slots.push(slot);
@@ -399,6 +420,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
           childId: slot.childId,
           title: slot.title,
           slots: [slot],
+          startDate: slot.startDate,
+          endDate: slot.endDate,
           color: slot.color,
           location: slot.location,
         });
@@ -597,6 +620,10 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
       onNotice('종료 시간이 시작 시간보다 늦도록 확인해 주세요.');
       return;
     }
+    if (scStartDate && scEndDate && scEndDate < scStartDate) {
+      onNotice('종료 날짜가 시작 날짜보다 빠릅니다.');
+      return;
+    }
     if (
       timetableConflicts.length > 0 &&
       !window.confirm(
@@ -612,6 +639,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
         dayOfWeek: e.dayOfWeek,
         startTime: e.startTime,
         endTime: e.endTime,
+        startDate: scStartDate || undefined,
+        endDate: scEndDate || undefined,
         title,
         location: scLocation.trim() || undefined,
         category: 'academy',
@@ -1026,7 +1055,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 <span>
                   자세히{' '}
                   <span className="font-normal text-slate-400">
-                    (종료시간 · 요일별 시간 · 장소 · 색상)
+                    (종료시간 · 요일별 시간 · 기간 · 장소 · 색상)
                   </span>
                 </span>
                 {showDetails ? (
@@ -1096,6 +1125,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                           end: sameEnd,
                         };
                         const bad =
+                          Boolean(range.start && range.end) &&
                           timeToMinutes(range.start) >= timeToMinutes(range.end);
                         return (
                           <div
@@ -1147,6 +1177,60 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                         );
                       })}
                     </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="min-w-0">
+                      <label className="block text-[11px] text-slate-500 mb-1">
+                        시작 날짜 (선택)
+                      </label>
+                      <div className="relative min-w-0">
+                        <input
+                          type="date"
+                          value={scStartDate}
+                          onChange={(e) => setScStartDate(e.target.value)}
+                          className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
+                        />
+                        {scStartDate && (
+                          <button
+                            type="button"
+                            onClick={() => setScStartDate('')}
+                            className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
+                            title="시작 날짜 지우기"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block text-[11px] text-slate-500 mb-1">
+                        종료 날짜 (선택)
+                      </label>
+                      <div className="relative min-w-0">
+                        <input
+                          type="date"
+                          value={scEndDate}
+                          onChange={(e) => setScEndDate(e.target.value)}
+                          className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm"
+                        />
+                        {scEndDate && (
+                          <button
+                            type="button"
+                            onClick={() => setScEndDate('')}
+                            className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-400 hover:bg-slate-500 text-white flex items-center justify-center"
+                            title="종료 날짜 지우기"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {scStartDate && scEndDate && scEndDate < scStartDate && (
+                    <p className="text-[11px] font-semibold text-rose-600">
+                      종료 날짜가 시작 날짜보다 빠릅니다.
+                    </p>
                   )}
 
                   <input
@@ -1731,6 +1815,11 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                     <div className="text-[11px] text-indigo-700 font-semibold mt-0.5 leading-relaxed">
                       {formatGroupScheduleSummary(group.slots)}
                     </div>
+                    {(group.startDate || group.endDate) && (
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        기간: {group.startDate || '~'} ~ {group.endDate || '계속'}
+                      </div>
+                    )}
                     {group.location && (
                       <div className="text-[11px] text-slate-500 truncate">
                         {group.location}
@@ -1746,6 +1835,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                         setFormTab('schedule');
                         setEditingTimetableIds(group.slots.map((s) => s.id));
                         setScTitle(group.title);
+                        setScStartDate(group.startDate || '');
+                        setScEndDate(group.endDate || '');
                         setScLocation(group.location || '');
                         setScColor(group.color);
 
@@ -1773,7 +1864,15 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                         }
                         setPerDayTimes(map);
                         setTimeInputMode(allSame ? 'same' : 'perDay');
-                        setShowDetails(!allSame || Boolean(group.location || group.color));
+                        setShowDetails(
+                          !allSame ||
+                            Boolean(
+                              group.startDate ||
+                                group.endDate ||
+                                group.location ||
+                                group.color
+                            )
+                        );
                         scrollToForm();
                       }}
                       className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/70"

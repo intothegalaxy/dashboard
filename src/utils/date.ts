@@ -81,6 +81,26 @@ export function isDateInRange(target: string, start: string, end?: string): bool
   return target >= start && target <= effectiveEnd;
 }
 
+/** Checks whether a schedule with optional startDate/endDate is active on `dateKey`. */
+export function isTimetableSlotActiveOnDate(
+  slot: { startDate?: string; endDate?: string },
+  dateKey: string
+): boolean {
+  if (slot.startDate && dateKey < slot.startDate) return false;
+  if (slot.endDate && dateKey > slot.endDate) return false;
+  return true;
+}
+
+/** Checks whether two optional [startDate, endDate] ranges overlap. */
+export function doOptionalDateRangesOverlap(
+  a: { startDate?: string; endDate?: string },
+  b: { startDate?: string; endDate?: string }
+): boolean {
+  if (a.endDate && b.startDate && a.endDate < b.startDate) return false;
+  if (b.endDate && a.startDate && b.endDate < a.startDate) return false;
+  return true;
+}
+
 export function timeToMinutes(hhmm: string): number {
   const m = hhmm.match(/^(\d{1,2}):(\d{2})/);
   if (!m) return 24 * 60 + 1;

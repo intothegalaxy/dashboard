@@ -23,6 +23,7 @@ import {
   getSlotStatus,
   getWeekDateKeys,
   isDateInRange,
+  isTimetableSlotActiveOnDate,
   timeToMinutes,
 } from '../utils/date';
 import {
@@ -81,7 +82,10 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
 
         const todaySlots = data.timetable
           .filter(
-            (s) => s.dayOfWeek === dow && (s.childId === 'all' || s.childId === child.id)
+            (s) =>
+              s.dayOfWeek === dow &&
+              isTimetableSlotActiveOnDate(s, todayKey) &&
+              (s.childId === 'all' || s.childId === child.id)
           )
           .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
 

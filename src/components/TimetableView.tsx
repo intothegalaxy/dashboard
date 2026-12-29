@@ -11,6 +11,7 @@ import {
   getDayOfWeek,
   getWeekDateKeys,
   isDateInRange,
+  isTimetableSlotActiveOnDate,
   timeToMinutes,
 } from '../utils/date';
 
@@ -75,9 +76,15 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
 
     const thisWeekDates = getWeekDateKeys(todayKey);
     const thisWeekDateSet = new Set(thisWeekDates);
+    const dateByDow = new Map<number, string>();
+    for (const dk of thisWeekDates) {
+      dateByDow.set(getDayOfWeek(dk), dk);
+    }
 
     for (const slot of data.timetable) {
       if (slot.childId !== 'all' && !activeChildIds.includes(slot.childId)) continue;
+      const dayDateKey = dateByDow.get(slot.dayOfWeek);
+      if (dayDateKey && !isTimetableSlotActiveOnDate(slot, dayDateKey)) continue;
       map.get(slot.dayOfWeek)?.push({
         kind: 'slot',
         sortMin: timeToMinutes(slot.startTime),

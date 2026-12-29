@@ -23,6 +23,7 @@ import {
   getDayOfWeek,
   getWeekDateKeys,
   isDateInRange,
+  isTimetableSlotActiveOnDate,
   parseDateKey,
   timeToMinutes,
 } from '../utils/date';
@@ -112,6 +113,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       .filter(
         (s) =>
           s.dayOfWeek === dow &&
+          isTimetableSlotActiveOnDate(s, dateKey) &&
           (s.childId === 'all' || activeChildIds.includes(s.childId))
       )
       .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
