@@ -109,6 +109,7 @@ export function normalizeDashboardData(raw: Partial<DashboardData>): DashboardDa
     stickerFolders: Array.isArray(raw.stickerFolders) ? raw.stickerFolders : [],
     stickers: Array.isArray(raw.stickers) ? raw.stickers : [],
     placedStickers: Array.isArray(raw.placedStickers) ? raw.placedStickers : [],
+    tuitionPayments: Array.isArray(raw.tuitionPayments) ? raw.tuitionPayments : [],
     deletedIds: raw.deletedIds || {},
   };
 }
@@ -191,6 +192,11 @@ export function mergeDashboardData(
     stickerFolders: mergeById(local.stickerFolders, remote.stickerFolders, deletedIds),
     stickers: mergeById(local.stickers, remote.stickers, deletedIds),
     placedStickers: mergeById(local.placedStickers, remote.placedStickers, deletedIds),
+    tuitionPayments: mergeById(
+      local.tuitionPayments || [],
+      remote.tuitionPayments || [],
+      deletedIds
+    ),
     deletedIds,
   };
 }

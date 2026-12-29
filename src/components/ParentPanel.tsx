@@ -17,6 +17,7 @@ import {
   Sticker,
   Trash2,
   Upload,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -30,6 +31,7 @@ import {
   SyncStatus,
   TimetableSlot,
   TodoTask,
+  TuitionPayment,
   CalendarEvent,
 } from '../types/dashboard';
 import {
@@ -46,8 +48,9 @@ import {
 } from '../utils/stickerConverter';
 import { ChildAvatar } from './ChildAvatar';
 import { ParentScheduleManager } from './ParentScheduleManager';
+import { ParentTuitionManager } from './ParentTuitionManager';
 
-type AdminTab = 'schedule' | 'rewards' | 'settings';
+type AdminTab = 'schedule' | 'rewards' | 'tuition' | 'settings';
 
 interface ParentPanelProps {
   data: DashboardData;
@@ -88,6 +91,11 @@ interface ParentPanelProps {
   onAddStickers: (items: { name: string; dataUrl: string }[], folderId?: string) => void;
   onMoveStickerToFolder: (stickerId: string, folderId?: string) => void;
   onDeleteSticker: (id: string) => void;
+  onAddTuitionPayment: (
+    input: Omit<TuitionPayment, 'id' | 'createdAt' | 'updatedAt'>
+  ) => void;
+  onUpdateTuitionPayment: (payment: TuitionPayment) => void;
+  onDeleteTuitionPayment: (id: string) => void;
   onResetSampleData: () => void;
   onReplaceAllData: (next: DashboardData) => void;
 }
@@ -304,6 +312,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
       icon: <Gift className="w-4 h-4" />,
       badge: pendingRequests.length || undefined,
     },
+    { id: 'tuition', label: '수업료', icon: <Wallet className="w-4 h-4" /> },
     { id: 'settings', label: '설정·동기화', icon: <Settings className="w-4 h-4" /> },
   ];
 
@@ -602,7 +611,19 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
           </div>
         )}
 
-        {/* ================= TAB 3: SETTINGS, STICKERS & GITHUB GIST SYNC ================= */}
+        {/* ================= TAB 3: TUITION PAYMENTS ================= */}
+        {tab === 'tuition' && (
+          <ParentTuitionManager
+            data={data}
+            todayKey={todayKey}
+            onNotice={showNotice}
+            onAddTuitionPayment={props.onAddTuitionPayment}
+            onUpdateTuitionPayment={props.onUpdateTuitionPayment}
+            onDeleteTuitionPayment={props.onDeleteTuitionPayment}
+          />
+        )}
+
+        {/* ================= TAB 4: SETTINGS, STICKERS & GITHUB GIST SYNC ================= */}
         {tab === 'settings' && (() => {
           const filteredStickers = data.stickers.filter((st) => {
             if (selectedFolderFilter === 'all') return true;

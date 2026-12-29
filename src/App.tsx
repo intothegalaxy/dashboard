@@ -215,6 +215,9 @@ export default function App() {
         onAddStickers={store.addStickers}
         onMoveStickerToFolder={store.moveStickerToFolder}
         onDeleteSticker={store.deleteSticker}
+        onAddTuitionPayment={store.addTuitionPayment}
+        onUpdateTuitionPayment={store.updateTuitionPayment}
+        onDeleteTuitionPayment={store.deleteTuitionPayment}
         onResetSampleData={store.resetToSampleData}
         onReplaceAllData={store.replaceAllData}
       />

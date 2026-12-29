@@ -381,6 +381,7 @@ export function createInitialSeedData(): DashboardData {
     ],
     stickers: [],
     placedStickers: [],
+    tuitionPayments: [],
     deletedIds: {},
   };
 }

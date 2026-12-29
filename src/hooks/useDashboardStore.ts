@@ -14,6 +14,7 @@ import {
   SyncStatus,
   TimetableSlot,
   TodoTask,
+  TuitionPayment,
 } from '../types/dashboard';
 import {
   loadLocalData,
@@ -661,6 +662,47 @@ export function useDashboardStore() {
     [mutate]
   );
 
+  const addTuitionPayment = useCallback(
+    (input: Omit<TuitionPayment, 'id' | 'createdAt' | 'updatedAt'>) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        tuitionPayments: [
+          ...(prev.tuitionPayments || []),
+          {
+            ...input,
+            id: createId('tu'),
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          },
+        ],
+      }));
+    },
+    [mutate]
+  );
+
+  const updateTuitionPayment = useCallback(
+    (payment: TuitionPayment) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        tuitionPayments: (prev.tuitionPayments || []).map((p) =>
+          p.id === payment.id ? { ...payment, updatedAt: nowIso } : p
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const deleteTuitionPayment = useCallback(
+    (paymentId: string) => {
+      mutate((prev, nowIso) => ({
+        ...prev,
+        tuitionPayments: (prev.tuitionPayments || []).filter((p) => p.id !== paymentId),
+        deletedIds: { ...prev.deletedIds, [paymentId]: nowIso },
+      }));
+    },
+    [mutate]
+  );
+
   const resetToSampleData = useCallback(() => {
     const fresh = createInitialSeedData();
     dataRef.current = fresh;
@@ -771,6 +813,9 @@ export function useDashboardStore() {
     setCompletionSticker,
     placeSticker,
     removePlacedSticker,
+    addTuitionPayment,
+    updateTuitionPayment,
+    deleteTuitionPayment,
     resetToSampleData,
     replaceAllData,
   };

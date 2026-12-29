@@ -254,6 +254,17 @@ export interface PlacedSticker {
   updatedAt: string;
 }
 
+export interface TuitionPayment {
+  id: string;
+  childId: string;
+  academyName: string;
+  amount: number;
+  paidDate: string; // YYYY-MM-DD
+  memo?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DashboardSettings {
   parentPin: string;
   familyTitle: string;
@@ -276,6 +287,7 @@ export interface DashboardData {
   stickerFolders: StickerFolder[];
   stickers: CustomSticker[];
   placedStickers: PlacedSticker[];
+  tuitionPayments: TuitionPayment[];
   deletedIds: Record<string, string>;
 }
 
