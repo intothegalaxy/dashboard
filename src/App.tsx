@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Calendar,
   CalendarDays,
   CheckSquare,
   Cloud,
@@ -14,6 +15,7 @@ import { CHILD_COLOR_THEMES } from './types/dashboard';
 import { formatClock, formatKoreanDate, toDateKey } from './utils/date';
 import { TodayDashboard } from './components/TodayDashboard';
 import { ScheduleView } from './components/ScheduleView';
+import { MonthlyEventsView } from './components/MonthlyEventsView';
 import { PinModal } from './components/PinModal';
 import { ParentPanel } from './components/ParentPanel';
 import { StickerPickerModal } from './components/StickerPickerModal';
@@ -22,7 +24,7 @@ import { decodeSetupCode } from './services/gistSync';
 import { getDailyItemsForChild, getRoutineCompletionKey } from './utils/points';
 import { RoutineTemplate } from './types/dashboard';
 
-type MainTab = 'today' | 'schedule';
+type MainTab = 'today' | 'schedule' | 'monthly';
 
 const SELECTED_CHILD_STORAGE_KEY = 'kids_dashboard_selected_child_v1';
 
@@ -195,6 +197,7 @@ export default function App() {
         onAddEvent={store.addEvent}
         onUpdateEvent={store.updateEvent}
         onDeleteEvent={store.deleteEvent}
+        onBulkDeleteScheduleItems={store.bulkDeleteScheduleItems}
         onUpdateChildProfile={store.updateChildProfile}
         onUpdateSettings={store.updateSettings}
         onAddStickerFolder={store.addStickerFolder}
@@ -215,6 +218,7 @@ export default function App() {
   const navItems: { id: MainTab; label: string; icon: React.ReactNode }[] = [
     { id: 'today', label: '오늘', icon: <CheckSquare className="w-4 h-4" /> },
     { id: 'schedule', label: '이번주', icon: <CalendarDays className="w-4 h-4" /> },
+    { id: 'monthly', label: '월별', icon: <Calendar className="w-4 h-4" /> },
   ];
 
   return (
@@ -372,11 +376,19 @@ export default function App() {
             }
           />
         )}
+
+        {activeTab === 'monthly' && (
+          <MonthlyEventsView
+            data={data}
+            todayKey={todayKey}
+            selectedChildId={selectedChildId}
+          />
+        )}
       </main>
 
       {/* Mobile Bottom Tab Navigation (iPhone XS) */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 safe-bottom">
-        <div className="grid grid-cols-2 px-2 py-1.5">
+        <div className="grid grid-cols-3 px-2 py-1.5">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (

@@ -68,6 +68,12 @@ interface ParentScheduleManagerProps {
   onAddEvent: (input: Omit<CalendarEvent, 'id' | 'updatedAt'>) => void;
   onUpdateEvent: (event: CalendarEvent) => void;
   onDeleteEvent: (id: string) => void;
+  onBulkDeleteScheduleItems: (ids: {
+    timetableIds: string[];
+    eventIds: string[];
+    routineIds: string[];
+    taskIds: string[];
+  }) => void;
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
 }
@@ -109,6 +115,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   onAddEvent,
   onUpdateEvent,
   onDeleteEvent,
+  onBulkDeleteScheduleItems,
   onToggleRoutine,
   onToggleTask,
 }) => {
@@ -125,6 +132,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
 
   // Right list & bottom preview controls
   const [listFilter, setListFilter] = useState<ListFilter>('all');
+  const [selectedListKeys, setSelectedListKeys] = useState<string[]>([]);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('timetable');
   const [printFixedOnly, setPrintFixedOnly] = useState(true);
 
@@ -428,6 +436,84 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
   const todoCount = childRoutines.length + childTasks.length;
   const totalCount = scheduleCount + eventCount + todoCount;
 
+  const visibleListKeys = [
+    ...filteredTimetableGroups.map((g) => `tt::${g.key}`),
+    ...filteredEvents.map((ev) => `ev::${ev.id}`),
+    ...filteredRoutines.map((r) => `rt::${r.id}`),
+    ...filteredTasks.map((t) => `tk::${t.id}`),
+  ];
+  const visibleSelectedKeys = selectedListKeys.filter((k) =>
+    visibleListKeys.includes(k)
+  );
+  const allVisibleSelected =
+    visibleListKeys.length > 0 &&
+    visibleSelectedKeys.length === visibleListKeys.length;
+
+  const toggleSelectKey = (key: string) => {
+    setSelectedListKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedListKeys([]);
+    } else {
+      setSelectedListKeys(visibleListKeys);
+    }
+  };
+
+  const handleBulkDelete = () => {
+    if (visibleSelectedKeys.length === 0) return;
+    if (
+      !window.confirm(
+        `선택한 ${visibleSelectedKeys.length}개 항목을 모두 삭제할까요?`
+      )
+    ) {
+      return;
+    }
+
+    const selectedSet = new Set(visibleSelectedKeys);
+    const timetableIds: string[] = [];
+    const eventIds: string[] = [];
+    const routineIds: string[] = [];
+    const taskIds: string[] = [];
+
+    for (const g of filteredTimetableGroups) {
+      if (selectedSet.has(`tt::${g.key}`)) {
+        for (const s of g.slots) timetableIds.push(s.id);
+      }
+    }
+    for (const ev of filteredEvents) {
+      if (selectedSet.has(`ev::${ev.id}`)) eventIds.push(ev.id);
+    }
+    for (const r of filteredRoutines) {
+      if (selectedSet.has(`rt::${r.id}`)) routineIds.push(r.id);
+    }
+    for (const t of filteredTasks) {
+      if (selectedSet.has(`tk::${t.id}`)) taskIds.push(t.id);
+    }
+
+    onBulkDeleteScheduleItems({ timetableIds, eventIds, routineIds, taskIds });
+
+    if (editingTimetableIds.some((id) => timetableIds.includes(id))) {
+      resetScheduleForm();
+    }
+    if (editingEventId && eventIds.includes(editingEventId)) {
+      resetEventForm();
+    }
+    if (
+      (editingRoutineId && routineIds.includes(editingRoutineId)) ||
+      (editingTaskId && taskIds.includes(editingTaskId))
+    ) {
+      resetTodoForm();
+    }
+
+    const count = visibleSelectedKeys.length;
+    setSelectedListKeys([]);
+    onNotice(`선택한 ${count}개 항목이 삭제되었습니다.`);
+  };
+
   const activeChildName =
     selectedChild === 'all'
       ? '모두'
@@ -700,7 +786,10 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             <button
               key={child.id}
               type="button"
-              onClick={() => setSelectedChild(child.id)}
+              onClick={() => {
+                setSelectedChild(child.id);
+                setSelectedListKeys([]);
+              }}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border shrink-0 transition-colors ${
                 active
                   ? `${theme.pillActive} border-transparent`
@@ -714,7 +803,10 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
         })}
         <button
           type="button"
-          onClick={() => setSelectedChild('all')}
+          onClick={() => {
+            setSelectedChild('all');
+            setSelectedListKeys([]);
+          }}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold border shrink-0 transition-colors ${
             selectedChild === 'all'
               ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
@@ -1528,6 +1620,30 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
             <h2 className="text-sm font-bold text-slate-800">
               등록된 목록 · {activeChildName} ({totalCount})
             </h2>
+
+            {visibleListKeys.length > 0 && (
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAllVisible}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>전체 선택</span>
+                </label>
+                {visibleSelectedKeys.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDelete}
+                    className="px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1 shadow-sm"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    선택 삭제 ({visibleSelectedKeys.length})
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -1542,7 +1658,10 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
               <button
                 key={f.id}
                 type="button"
-                onClick={() => setListFilter(f.id)}
+                onClick={() => {
+                  setListFilter(f.id);
+                  setSelectedListKeys([]);
+                }}
                 className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-colors ${
                   listFilter === f.id
                     ? 'bg-slate-900 text-white border-slate-900'
@@ -1568,17 +1687,29 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                 editingTimetableIds.length > 0 &&
                 group.slots.some((s) => editingTimetableIds.includes(s.id));
 
+              const rowKey = `tt::${group.key}`;
+              const isChecked = selectedListKeys.includes(rowKey);
+
               return (
                 <div
                   key={group.key}
                   className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${
                     isEditing
                       ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
-                      : colorStyle
-                        ? colorStyle.card
-                        : 'bg-slate-50 border-slate-100'
+                      : isChecked
+                        ? 'ring-1 ring-rose-300 border-rose-300 bg-rose-50/40'
+                        : colorStyle
+                          ? colorStyle.card
+                          : 'bg-slate-50 border-slate-100'
                   }`}
                 >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleSelectKey(rowKey)}
+                    aria-label={`${group.title} 선택`}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 shrink-0">
@@ -1678,17 +1809,28 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   : data.children.find((c) => c.id === ev.scope)?.name;
               const colorStyle = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
               const isEditing = editingEventId === ev.id;
+              const rowKey = `ev::${ev.id}`;
+              const isChecked = selectedListKeys.includes(rowKey);
               return (
                 <div
                   key={ev.id}
                   className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${
                     isEditing
                       ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
-                      : colorStyle
-                        ? colorStyle.card
-                        : 'bg-slate-50 border-slate-100'
+                      : isChecked
+                        ? 'ring-1 ring-rose-300 border-rose-300 bg-rose-50/40'
+                        : colorStyle
+                          ? colorStyle.card
+                          : 'bg-slate-50 border-slate-100'
                   }`}
                 >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleSelectKey(rowKey)}
+                    aria-label={`${ev.title} 선택`}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">
@@ -1761,6 +1903,8 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                       .join('·');
               const colorStyle = r.color ? ITEM_COLOR_THEMES[r.color] : undefined;
               const isEditing = editingRoutineId === r.id;
+              const rowKey = `rt::${r.id}`;
+              const isChecked = selectedListKeys.includes(rowKey);
               return (
                 <div
                   key={r.id}
@@ -1769,11 +1913,20 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                   } ${
                     isEditing
                       ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
-                      : colorStyle
-                        ? colorStyle.card
-                        : 'bg-slate-50 border-slate-100'
+                      : isChecked
+                        ? 'ring-1 ring-rose-300 border-rose-300 bg-rose-50/40'
+                        : colorStyle
+                          ? colorStyle.card
+                          : 'bg-slate-50 border-slate-100'
                   }`}
                 >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleSelectKey(rowKey)}
+                    aria-label={`${r.title} 선택`}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 shrink-0">
@@ -1858,17 +2011,28 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
               const child = data.children.find((c) => c.id === t.childId);
               const colorStyle = t.color ? ITEM_COLOR_THEMES[t.color] : undefined;
               const isEditing = editingTaskId === t.id;
+              const rowKey = `tk::${t.id}`;
+              const isChecked = selectedListKeys.includes(rowKey);
               return (
                 <div
                   key={t.id}
                   className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${
                     isEditing
                       ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40'
-                      : colorStyle
-                        ? colorStyle.card
-                        : 'bg-slate-50 border-slate-100'
+                      : isChecked
+                        ? 'ring-1 ring-rose-300 border-rose-300 bg-rose-50/40'
+                        : colorStyle
+                          ? colorStyle.card
+                          : 'bg-slate-50 border-slate-100'
                   }`}
                 >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleSelectKey(rowKey)}
+                    aria-label={`${t.title} 선택`}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">

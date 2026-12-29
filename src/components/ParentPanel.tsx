@@ -75,6 +75,12 @@ interface ParentPanelProps {
   onAddEvent: (input: Omit<CalendarEvent, 'id' | 'updatedAt'>) => void;
   onUpdateEvent: (event: CalendarEvent) => void;
   onDeleteEvent: (id: string) => void;
+  onBulkDeleteScheduleItems: (ids: {
+    timetableIds: string[];
+    eventIds: string[];
+    routineIds: string[];
+    taskIds: string[];
+  }) => void;
   onUpdateChildProfile: (child: ChildProfile) => void;
   onUpdateSettings: (partial: Partial<DashboardData['settings']>) => void;
   onAddStickerFolder: (name: string, emoji?: string) => string;
@@ -365,6 +371,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
             onAddEvent={props.onAddEvent}
             onUpdateEvent={props.onUpdateEvent}
             onDeleteEvent={props.onDeleteEvent}
+            onBulkDeleteScheduleItems={props.onBulkDeleteScheduleItems}
             onToggleRoutine={props.onToggleRoutine}
             onToggleTask={props.onToggleTask}
           />

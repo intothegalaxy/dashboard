@@ -401,6 +401,38 @@ export function useDashboardStore() {
     [mutate]
   );
 
+  const bulkDeleteScheduleItems = useCallback(
+    (ids: {
+      timetableIds: string[];
+      eventIds: string[];
+      routineIds: string[];
+      taskIds: string[];
+    }) => {
+      const ttSet = new Set(ids.timetableIds);
+      const evSet = new Set(ids.eventIds);
+      const rtSet = new Set(ids.routineIds);
+      const tkSet = new Set(ids.taskIds);
+      if (ttSet.size + evSet.size + rtSet.size + tkSet.size === 0) return;
+
+      mutate((prev, nowIso) => {
+        const nextDeleted = { ...prev.deletedIds };
+        for (const id of ttSet) nextDeleted[id] = nowIso;
+        for (const id of evSet) nextDeleted[id] = nowIso;
+        for (const id of rtSet) nextDeleted[id] = nowIso;
+        for (const id of tkSet) nextDeleted[id] = nowIso;
+        return {
+          ...prev,
+          timetable: prev.timetable.filter((s) => !ttSet.has(s.id)),
+          events: prev.events.filter((e) => !evSet.has(e.id)),
+          routines: prev.routines.filter((r) => !rtSet.has(r.id)),
+          tasks: prev.tasks.filter((t) => !tkSet.has(t.id)),
+          deletedIds: nextDeleted,
+        };
+      });
+    },
+    [mutate]
+  );
+
   const addReward = useCallback(
     (input: Omit<RewardItem, 'id' | 'updatedAt'>) => {
       mutate((prev, nowIso) => ({
@@ -858,6 +890,7 @@ export function useDashboardStore() {
     addEvent,
     updateEvent,
     deleteEvent,
+    bulkDeleteScheduleItems,
     addReward,
     updateReward,
     deleteReward,
