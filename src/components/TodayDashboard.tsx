@@ -59,8 +59,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
 
   const theme = CHILD_COLOR_THEMES[child.color];
   const daily = getDailyItemsForChild(data, child.id, todayKey);
-  const progressPct =
-    daily.totalCount > 0 ? Math.round((daily.completedCount / daily.totalCount) * 100) : 0;
+  const remainingCount = daily.totalCount - daily.completedCount;
   const isAllCompleted =
     daily.totalCount > 0 && daily.completedCount === daily.totalCount;
   const placedToday = data.placedStickers.find(
@@ -275,35 +274,26 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
       {/* 2. SECOND (Below Timetable on mobile, Top-Right on tablet/desktop): Checklist */}
       <section className="md:col-span-7 flex flex-col gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-indigo-500" />
-                오늘 할 일 체크리스트
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {daily.totalCount === 0
-                  ? '등록된 할 일이 없습니다.'
-                  : daily.completedCount === daily.totalCount
-                    ? '오늘 할 일을 모두 완료했어요!'
-                    : `${daily.totalCount}개 중 ${daily.completedCount}개 완료 (${progressPct}%)`}
-              </p>
-            </div>
-            <div className="text-right shrink-0">
-              <div className={`text-base font-extrabold ${theme.text}`}>
-                {progressPct}%
-              </div>
-              <div className="text-[11px] text-slate-400">
-                {daily.completedCount}/{daily.totalCount} 완료
-              </div>
-            </div>
-          </div>
-
-          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden mb-3">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${theme.progress}`}
-              style={{ width: `${progressPct}%` }}
-            />
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h3 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-indigo-500" />
+              오늘 할 일 체크리스트
+            </h3>
+            <span
+              className={`text-xs font-bold shrink-0 ${
+                daily.totalCount === 0
+                  ? 'text-slate-400'
+                  : remainingCount === 0
+                    ? 'text-emerald-600'
+                    : theme.text
+              }`}
+            >
+              {daily.totalCount === 0
+                ? '할 일 없음'
+                : remainingCount === 0
+                  ? '모두 완료!'
+                  : `할 일 ${remainingCount}개 남음`}
+            </span>
           </div>
 
           {/* 100% Completion Sticker Action Banner */}
