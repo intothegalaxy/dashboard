@@ -214,7 +214,7 @@ export default function App() {
 
   const navItems: { id: MainTab; label: string; icon: React.ReactNode }[] = [
     { id: 'today', label: '오늘', icon: <CheckSquare className="w-4 h-4" /> },
-    { id: 'schedule', label: '시간표·일정', icon: <CalendarDays className="w-4 h-4" /> },
+    { id: 'schedule', label: '이번주', icon: <CalendarDays className="w-4 h-4" /> },
   ];
 
   return (

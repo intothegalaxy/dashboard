@@ -29,8 +29,6 @@ import {
 import { getDailyItemsForChild, isDateCompletedForChild } from '../utils/points';
 import { ChildAvatar } from './ChildAvatar';
 
-type ScheduleMode = 'daily' | 'weekly';
-
 interface ScheduleViewProps {
   data: DashboardData;
   todayKey: string;
@@ -48,9 +46,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   onToggleTask,
   onOpenCompletionSticker,
 }) => {
-  const [mode, setMode] = useState<ScheduleMode>('weekly');
   const [cursorDate, setCursorDate] = useState<string>(todayKey);
-  const [showWeekend, setShowWeekend] = useState(true);
+  /** null = full week (월–일); YYYY-MM-DD = focused day detail */
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const activeChildIds = useMemo(() => {
     if (selectedChildId === 'both') return data.children.map((c) => c.id);
@@ -92,8 +90,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   };
 
   const moveCursor = (dir: -1 | 1) => {
-    if (mode === 'daily') {
-      setCursorDate((d) => addDays(d, dir));
+    if (selectedDate) {
+      const next = addDays(selectedDate, dir);
+      setSelectedDate(next);
+      setCursorDate(next);
     } else {
       setCursorDate((d) => addDays(d, dir * 7));
     }
@@ -145,98 +145,114 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   };
 
   const weekDates = useMemo(() => getWeekDateKeys(cursorDate), [cursorDate]);
-  const visibleWeekDates = showWeekend ? weekDates : weekDates.slice(0, 5);
 
   const headerLabel = useMemo(() => {
-    if (mode === 'daily') return formatKoreanFullDate(cursorDate);
-    return `${formatKoreanDate(visibleWeekDates[0])} – ${formatKoreanDate(
-      visibleWeekDates[visibleWeekDates.length - 1]
+    if (selectedDate) return formatKoreanFullDate(selectedDate);
+    return `${formatKoreanDate(weekDates[0])} – ${formatKoreanDate(
+      weekDates[weekDates.length - 1]
     )}`;
-  }, [mode, cursorDate, visibleWeekDates]);
+  }, [selectedDate, weekDates]);
 
   return (
     <div className="space-y-4">
-      {/* Toolbar: Daily / Weekly Switch + Date Nav */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex bg-slate-100 p-1 rounded-xl">
-            {(
-              [
-                { id: 'weekly', label: '주간' },
-                { id: 'daily', label: '일간' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setMode(tab.id)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                  mode === tab.id
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {mode === 'weekly' && (
-            <div className="inline-flex bg-slate-100 p-1 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setShowWeekend(false)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                  !showWeekend ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
-                }`}
-              >
-                월–금
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowWeekend(true)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                  showWeekend ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
-                }`}
-              >
-                월–일
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between sm:justify-end gap-2">
+      {/* Toolbar: Week Nav + Clickable Weekday Selector (전체 + 월~일) */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-3 space-y-2.5 no-print">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => moveCursor(-1)}
-            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
+            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 shrink-0"
             aria-label="이전"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <div className="text-sm font-bold text-slate-800 min-w-[165px] text-center">
+          <div className="text-sm font-bold text-slate-800 text-center truncate">
             {headerLabel}
           </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => moveCursor(1)}
+              className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
+              aria-label="다음"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCursorDate(todayKey);
+                if (selectedDate) setSelectedDate(todayKey);
+              }}
+              className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
+            >
+              {selectedDate ? '오늘' : '이번주'}
+            </button>
+          </div>
+        </div>
+
+        {/* Clickable Day Bar: 전체 + 월 화 수 목 금 토 일 */}
+        <div className="grid grid-cols-8 gap-1">
           <button
             type="button"
-            onClick={() => moveCursor(1)}
-            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
-            aria-label="다음"
+            onClick={() => setSelectedDate(null)}
+            className={`py-1.5 px-1 rounded-xl text-[11px] font-bold border flex flex-col items-center justify-center transition-colors ${
+              selectedDate === null
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+            }`}
           >
-            <ChevronRight className="w-4 h-4" />
+            <span>전체</span>
+            <span
+              className={`text-[10px] font-medium ${
+                selectedDate === null ? 'text-slate-300' : 'text-slate-400'
+              }`}
+            >
+              주간
+            </span>
           </button>
-          <button
-            type="button"
-            onClick={() => setCursorDate(todayKey)}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
-          >
-            오늘
-          </button>
+          {weekDates.map((dk) => {
+            const d = parseDateKey(dk);
+            const dow = d.getDay();
+            const isToday = dk === todayKey;
+            const isSelected = selectedDate === dk;
+            return (
+              <button
+                key={dk}
+                type="button"
+                onClick={() =>
+                  setSelectedDate((prev) => (prev === dk ? null : dk))
+                }
+                className={`py-1.5 px-1 rounded-xl text-xs font-bold border flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                  isSelected
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                    : isToday
+                      ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <span
+                  className={`text-[11px] leading-none ${
+                    isSelected
+                      ? 'text-indigo-100'
+                      : dow === 0
+                        ? 'text-rose-500'
+                        : dow === 6
+                          ? 'text-sky-600'
+                          : 'text-slate-500'
+                  }`}
+                >
+                  {DAY_LABELS[dow]}
+                </span>
+                <span className="text-xs leading-none tabular-nums">{d.getDate()}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* DAILY VIEW */}
-      {mode === 'daily' && (
+      {/* DAILY VIEW (when a specific weekday is clicked) */}
+      {selectedDate && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-4">
             <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
@@ -245,10 +261,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             </h3>
 
             {/* Events */}
-            {getEventsForDate(cursorDate).length > 0 && (
+            {getEventsForDate(selectedDate).length > 0 && (
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-slate-400">특별 일정</div>
-                {getEventsForDate(cursorDate).map((ev) => {
+                {getEventsForDate(selectedDate).map((ev) => {
                   const meta = EVENT_CATEGORY_META[ev.category];
                   const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
                   const owner =
@@ -284,12 +300,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               <div className="text-xs font-semibold text-slate-400">
                 시간표 · 시간 지정 할 일
               </div>
-              {getMergedTimelineForDate(cursorDate).length === 0 ? (
+              {getMergedTimelineForDate(selectedDate).length === 0 ? (
                 <p className="text-xs text-slate-400 py-4 text-center">
                   이 날의 시간표가 없습니다.
                 </p>
               ) : (
-                getMergedTimelineForDate(cursorDate).map((entry) => {
+                getMergedTimelineForDate(selectedDate).map((entry) => {
                   if (entry.kind === 'task') {
                     const { task } = entry;
                     const customColor = task.color
@@ -380,17 +396,17 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
           <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-4">
             <h3 className="text-sm font-bold text-slate-700">
-              {formatKoreanDate(cursorDate)} 할 일
+              {formatKoreanDate(selectedDate)} 할 일
             </h3>
             {activeChildIds.map((cid) => {
               const child = childMap.get(cid);
               if (!child) return null;
               const theme = CHILD_COLOR_THEMES[child.color];
-              const daily = getDailyItemsForChild(data, cid, cursorDate);
+              const daily = getDailyItemsForChild(data, cid, selectedDate);
               const isAllDone =
                 daily.totalCount > 0 && daily.completedCount === daily.totalCount;
               const placed = data.placedStickers.find(
-                (p) => p.childId === cid && p.date === cursorDate
+                (p) => p.childId === cid && p.date === selectedDate
               );
               const doneSticker =
                 isAllDone && placed ? stickerMap.get(placed.stickerId) : undefined;
@@ -404,7 +420,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     {isAllDone && (
                       <button
                         type="button"
-                        onClick={() => onOpenCompletionSticker(cid, cursorDate)}
+                        onClick={() => onOpenCompletionSticker(cid, selectedDate)}
                         className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold inline-flex items-center gap-1.5"
                       >
                         {doneSticker ? (
@@ -437,7 +453,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           <button
                             key={template.id}
                             type="button"
-                            onClick={() => onToggleRoutine(cid, cursorDate, template)}
+                            onClick={() => onToggleRoutine(cid, selectedDate, template)}
                             className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
                               customColor
                                 ? `${customColor.card} ${completed ? 'opacity-60' : ''}`
@@ -518,14 +534,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         </div>
       )}
 
-      {/* WEEKLY VIEW (Unified Timetable + Schedule, Printable!) */}
-      {mode === 'weekly' && (
-        <div
-          className={`grid grid-cols-1 gap-2.5 print-timetable-grid ${
-            showWeekend ? 'md:grid-cols-7' : 'md:grid-cols-5'
-          }`}
-        >
-          {visibleWeekDates.map((dk) => {
+      {/* WEEKLY VIEW (Default: all 7 days Mon-Sun; click any day to jump into that day) */}
+      {!selectedDate && (
+        <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5 print-timetable-grid">
+          {weekDates.map((dk) => {
             const isToday = dk === todayKey;
             const d = parseDateKey(dk);
             const dow = d.getDay();
@@ -555,7 +567,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   type="button"
                   onClick={() => {
                     setCursorDate(dk);
-                    setMode('daily');
+                    setSelectedDate(dk);
                   }}
                   className="flex items-center justify-between pb-2 border-b border-slate-100 text-left"
                 >

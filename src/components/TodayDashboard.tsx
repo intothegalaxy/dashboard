@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  CalendarDays,
   Check,
   Clock,
   Flame,
@@ -19,7 +18,6 @@ import {
 } from '../types/dashboard';
 import {
   DAY_LABELS,
-  addDays,
   formatKoreanDate,
   getDayOfWeek,
   getSlotStatus,
@@ -103,15 +101,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
       ev,
     })),
   ].sort((a, b) => a.sortMin - b.sortMin);
-
-  const nextWeekKey = addDays(todayKey, 7);
-  const upcomingEvents = data.events
-    .filter((ev) => {
-      if (ev.scope !== 'family' && ev.scope !== child.id) return false;
-      const effectiveEnd = ev.endDate && ev.endDate >= ev.date ? ev.endDate : ev.date;
-      return effectiveEnd >= todayKey && ev.date <= nextWeekKey;
-    })
-    .sort((a, b) => a.date.localeCompare(b.date));
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
@@ -469,69 +458,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
         </div>
       </section>
 
-      {/* 3. THIRD (Optional): Upcoming Events (Next 7 days) */}
-      {upcomingEvents.length > 0 && (
-        <section className="md:col-span-12">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4">
-            <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5 mb-3">
-              <CalendarDays className="w-4 h-4 text-slate-400" />
-              다가오는 일정 (7일 이내)
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {upcomingEvents.slice(0, 6).map((ev) => {
-                const meta = EVENT_CATEGORY_META[ev.category];
-                const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
-                const isToday = isDateInRange(todayKey, ev.date, ev.endDate);
-                return (
-                  <div
-                    key={ev.id}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
-                      customColor
-                        ? customColor.card
-                        : 'bg-slate-50/70 border-slate-100'
-                    }`}
-                  >
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                        customColor ? customColor.bar : meta.dot
-                      }`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-slate-800 truncate">
-                          {ev.title}
-                        </span>
-                        <span
-                          className={`text-[11px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
-                            isToday
-                              ? 'bg-rose-100 text-rose-700'
-                              : 'bg-white/80 text-slate-600'
-                          }`}
-                        >
-                          {isToday ? '오늘' : formatKoreanDate(ev.date)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
-                        <span>{ev.scope === 'family' ? '가족 공통' : child.name}</span>
-                        {ev.startTime && (
-                          <span>
-                            · {ev.startTime}
-                            {ev.endTime ? `–${ev.endTime}` : ''}
-                          </span>
-                        )}
-                        {ev.memo && <span className="truncate">· {ev.memo}</span>}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 4. BOTTOM (Always at the very bottom): Weekly Sticker Board & Streak */}
+      {/* 3. BOTTOM (Always at the very bottom): Weekly Sticker Board & Streak */}
       <section className="md:col-span-12">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2 flex-wrap">

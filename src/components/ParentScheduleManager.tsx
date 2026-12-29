@@ -1844,7 +1844,7 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
                     : 'text-slate-500'
                 }`}
               >
-                일간·주간 일정
+                이번주 일정
               </button>
             </div>
 
