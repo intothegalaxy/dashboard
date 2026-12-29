@@ -2,12 +2,10 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
-  Check,
   Cloud,
   Copy,
   Download,
   FolderPlus,
-  Gift,
   ImagePlus,
   Pencil,
   Plus,
@@ -18,7 +16,6 @@ import {
   Trash2,
   Upload,
   Wallet,
-  X,
 } from 'lucide-react';
 import {
   CHILD_COLOR_THEMES,
@@ -26,7 +23,6 @@ import {
   ChildProfile,
   DashboardData,
   GistSyncConfig,
-  RewardItem,
   RoutineTemplate,
   SyncStatus,
   TimetableSlot,
@@ -41,7 +37,6 @@ import {
   encodeSetupCode,
   normalizeDashboardData,
 } from '../services/gistSync';
-import { calculateChildPoints } from '../utils/points';
 import {
   convertFileToStaticSticker,
   estimateStickerBytes,
@@ -50,7 +45,7 @@ import { ChildAvatar } from './ChildAvatar';
 import { ParentScheduleManager } from './ParentScheduleManager';
 import { ParentTuitionManager } from './ParentTuitionManager';
 
-type AdminTab = 'schedule' | 'rewards' | 'tuition' | 'settings';
+type AdminTab = 'schedule' | 'tuition' | 'settings';
 
 interface ParentPanelProps {
   data: DashboardData;
@@ -70,19 +65,16 @@ interface ParentPanelProps {
   onAddRoutine: (input: Omit<RoutineTemplate, 'id' | 'updatedAt'>) => void;
   onUpdateRoutine: (r: RoutineTemplate) => void;
   onDeleteRoutine: (id: string) => void;
-  onAddTimetableSlot: (input: Omit<TimetableSlot, 'id' | 'updatedAt'>) => void;
-  onUpdateTimetableSlot: (slot: TimetableSlot) => void;
-  onUpdateTimetableSlots: (slots: TimetableSlot[]) => void;
-  onDeleteTimetableSlot: (id: string) => void;
+  onSaveTimetableGroup: (
+    existingSlotIds: string[],
+    entries: Omit<TimetableSlot, 'id' | 'updatedAt'>[]
+  ) => void;
+  onDeleteTimetableSlots: (slotIds: string[]) => void;
   onToggleRoutine: (childId: string, dateKey: string, routine: RoutineTemplate) => void;
   onToggleTask: (taskId: string) => void;
   onAddEvent: (input: Omit<CalendarEvent, 'id' | 'updatedAt'>) => void;
   onUpdateEvent: (event: CalendarEvent) => void;
   onDeleteEvent: (id: string) => void;
-  onAddReward: (input: Omit<RewardItem, 'id' | 'updatedAt'>) => void;
-  onDeleteReward: (id: string) => void;
-  onResolveRewardRequest: (logId: string, approved: boolean) => void;
-  onAddManualPointLog: (childId: string, delta: number, reason: string) => void;
   onUpdateChildProfile: (child: ChildProfile) => void;
   onUpdateSettings: (partial: Partial<DashboardData['settings']>) => void;
   onAddStickerFolder: (name: string, emoji?: string) => string;
@@ -103,16 +95,6 @@ interface ParentPanelProps {
 export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
   const { data, todayKey, onExit } = props;
   const [tab, setTab] = useState<AdminTab>('schedule');
-
-  // --- Rewards & Points form state ---
-  const [ptChild, setPtChild] = useState(data.children[0]?.id || 'child_1');
-  const [ptDelta, setPtDelta] = useState(20);
-  const [ptReason, setPtReason] = useState('');
-
-  const [rwTitle, setRwTitle] = useState('');
-  const [rwDesc, setRwDesc] = useState('');
-  const [rwCost, setRwCost] = useState(100);
-  const [rwEmoji, setRwEmoji] = useState('🎁');
 
   // --- Settings & Gist Sync state ---
   const [familyTitle, setFamilyTitle] = useState(data.settings.familyTitle);
@@ -178,10 +160,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
       setBusyMsg(null);
     }
   };
-
-  const pendingRequests = data.pointLogs.filter(
-    (l) => l.type === 'redeem' && l.status === 'pending'
-  );
 
   const handleCreateGist = async () => {
     if (!tokenInput.trim()) {
@@ -304,14 +282,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
     e.target.value = '';
   };
 
-  const tabs: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
+  const tabs: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
     { id: 'schedule', label: '스케줄 관리', icon: <Calendar className="w-4 h-4" /> },
-    {
-      id: 'rewards',
-      label: '포인트·보상',
-      icon: <Gift className="w-4 h-4" />,
-      badge: pendingRequests.length || undefined,
-    },
     { id: 'tuition', label: '수업료', icon: <Wallet className="w-4 h-4" /> },
     { id: 'settings', label: '설정·동기화', icon: <Settings className="w-4 h-4" /> },
   ];
@@ -361,11 +333,6 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
             >
               {t.icon}
               {t.label}
-              {t.badge ? (
-                <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px]">
-                  {t.badge}
-                </span>
-              ) : null}
             </button>
           ))}
         </div>
@@ -393,10 +360,8 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
             onAddRoutine={props.onAddRoutine}
             onUpdateRoutine={props.onUpdateRoutine}
             onDeleteRoutine={props.onDeleteRoutine}
-            onAddTimetableSlot={props.onAddTimetableSlot}
-            onUpdateTimetableSlot={props.onUpdateTimetableSlot}
-            onUpdateTimetableSlots={props.onUpdateTimetableSlots}
-            onDeleteTimetableSlot={props.onDeleteTimetableSlot}
+            onSaveTimetableGroup={props.onSaveTimetableGroup}
+            onDeleteTimetableSlots={props.onDeleteTimetableSlots}
             onAddEvent={props.onAddEvent}
             onUpdateEvent={props.onUpdateEvent}
             onDeleteEvent={props.onDeleteEvent}
@@ -405,213 +370,7 @@ export const ParentPanel: React.FC<ParentPanelProps> = (props) => {
           />
         )}
 
-        {/* ================= TAB 2: POINTS & REWARDS ================= */}
-        {tab === 'rewards' && (
-          <div className="space-y-4">
-            {pendingRequests.length > 0 && (
-              <section className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2.5">
-                <h2 className="text-sm font-bold text-amber-900">
-                  승인 대기 중인 보상 신청 ({pendingRequests.length})
-                </h2>
-                {pendingRequests.map((req) => {
-                  const child = data.children.find((c) => c.id === req.childId);
-                  return (
-                    <div
-                      key={req.id}
-                      className="bg-white rounded-xl p-3 border border-amber-200 flex items-center justify-between gap-3"
-                    >
-                      <div className="text-xs">
-                        <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                          <ChildAvatar child={child} size="xs" />
-                          <span>
-                            {child?.name} — {req.reason}
-                          </span>
-                        </div>
-                        <div className="text-slate-500 mt-0.5">
-                          차감 포인트: {req.delta}P
-                        </div>
-                      </div>
-                      <div className="flex gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => props.onResolveRewardRequest(req.id, true)}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1"
-                        >
-                          <Check className="w-3.5 h-3.5" /> 승인
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => props.onResolveRewardRequest(req.id, false)}
-                          className="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1"
-                        >
-                          <X className="w-3.5 h-3.5" /> 거절
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </section>
-            )}
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card overflow-hidden">
-                <h2 className="text-sm font-bold text-slate-800">
-                  칭찬 포인트 지급 / 차감
-                </h2>
-                <div className="grid grid-cols-2 gap-2">
-                  {data.children.map((c) => {
-                    const summary = calculateChildPoints(data, c.id, todayKey);
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setPtChild(c.id)}
-                        className={`p-3 rounded-xl border text-left ${
-                          ptChild === c.id
-                            ? 'border-indigo-500 bg-indigo-50/60'
-                            : 'border-slate-200'
-                        }`}
-                      >
-                        <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                          <ChildAvatar child={c} size="sm" />
-                          <span>{c.name}</span>
-                        </div>
-                        <div className="text-sm font-extrabold text-indigo-700 mt-0.5">
-                          {summary.availableBalance} P
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex gap-1.5 flex-wrap">
-                  {[10, 20, 30, 50, -10, -20].map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setPtDelta(v)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
-                        ptDelta === v
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-slate-50 text-slate-700 border-slate-200'
-                      }`}
-                    >
-                      {v > 0 ? `+${v}P` : `${v}P`}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="number"
-                    value={ptDelta}
-                    onChange={(e) => setPtDelta(Number(e.target.value))}
-                    className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold"
-                  />
-                  <input
-                    type="text"
-                    placeholder="사유 (예: 스스로 정리정돈 칭찬)"
-                    value={ptReason}
-                    onChange={(e) => setPtReason(e.target.value)}
-                    className="col-span-2 min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!ptDelta) return;
-                    props.onAddManualPointLog(
-                      ptChild,
-                      ptDelta,
-                      ptReason.trim() ||
-                        (ptDelta > 0 ? '부모님 칭찬 보너스' : '포인트 차감')
-                    );
-                    setPtReason('');
-                    showNotice('포인트가 반영되었습니다.');
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold"
-                >
-                  포인트 반영하기
-                </button>
-              </section>
-
-              <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-card overflow-hidden">
-                <h2 className="text-sm font-bold text-slate-800">보상 항목 관리</h2>
-                <div className="grid grid-cols-4 gap-2">
-                  <input
-                    type="text"
-                    value={rwEmoji}
-                    onChange={(e) => setRwEmoji(e.target.value)}
-                    className="min-w-0 rounded-xl border border-slate-200 px-2 py-2 text-center text-lg"
-                    placeholder="🎁"
-                  />
-                  <input
-                    type="text"
-                    value={rwTitle}
-                    onChange={(e) => setRwTitle(e.target.value)}
-                    className="col-span-2 min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                    placeholder="보상 이름"
-                  />
-                  <input
-                    type="number"
-                    min={10}
-                    step={10}
-                    value={rwCost}
-                    onChange={(e) => setRwCost(Number(e.target.value))}
-                    className="min-w-0 rounded-xl border border-slate-200 px-2 py-2 text-sm"
-                    placeholder="포인트"
-                  />
-                </div>
-                <input
-                  type="text"
-                  value={rwDesc}
-                  onChange={(e) => setRwDesc(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  placeholder="간단한 조건/설명 (선택)"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!rwTitle.trim()) return;
-                    props.onAddReward({
-                      title: rwTitle.trim(),
-                      description: rwDesc.trim() || undefined,
-                      cost: rwCost,
-                      emoji: rwEmoji.trim() || '🎁',
-                      active: true,
-                    });
-                    setRwTitle('');
-                    setRwDesc('');
-                    showNotice('새 보상이 등록되었습니다.');
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold"
-                >
-                  보상 추가
-                </button>
-
-                <div className="pt-2 border-t border-slate-100 space-y-1.5 max-h-60 overflow-y-auto">
-                  {data.rewards.map((rw) => (
-                    <div
-                      key={rw.id}
-                      className="flex items-center justify-between p-2 rounded-xl bg-slate-50 text-xs"
-                    >
-                      <span>
-                        {rw.emoji} <b>{rw.title}</b> ({rw.cost}P)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => props.onDeleteReward(rw.id)}
-                        className="p-1 text-slate-400 hover:text-rose-600"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </div>
-          </div>
-        )}
-
-        {/* ================= TAB 3: TUITION PAYMENTS ================= */}
+        {/* ================= TAB 2: TUITION PAYMENTS ================= */}
         {tab === 'tuition' && (
           <ParentTuitionManager
             data={data}

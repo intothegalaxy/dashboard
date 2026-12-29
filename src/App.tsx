@@ -4,7 +4,6 @@ import {
   CheckSquare,
   Cloud,
   CloudOff,
-  Gift,
   Lock,
   Maximize2,
   Minimize2,
@@ -15,7 +14,6 @@ import { CHILD_COLOR_THEMES } from './types/dashboard';
 import { formatClock, formatKoreanDate, toDateKey } from './utils/date';
 import { TodayDashboard } from './components/TodayDashboard';
 import { ScheduleView } from './components/ScheduleView';
-import { RewardsView } from './components/RewardsView';
 import { PinModal } from './components/PinModal';
 import { ParentPanel } from './components/ParentPanel';
 import { StickerPickerModal } from './components/StickerPickerModal';
@@ -24,7 +22,7 @@ import { decodeSetupCode } from './services/gistSync';
 import { getDailyItemsForChild, getRoutineCompletionKey } from './utils/points';
 import { RoutineTemplate } from './types/dashboard';
 
-type MainTab = 'today' | 'schedule' | 'rewards';
+type MainTab = 'today' | 'schedule';
 
 const SELECTED_CHILD_STORAGE_KEY = 'kids_dashboard_selected_child_v1';
 
@@ -173,10 +171,6 @@ export default function App() {
     }
   };
 
-  const pendingRewardCount = data.pointLogs.filter(
-    (l) => l.type === 'redeem' && l.status === 'pending'
-  ).length;
-
   if (parentMode) {
     return (
       <ParentPanel
@@ -194,19 +188,13 @@ export default function App() {
         onAddRoutine={store.addRoutine}
         onUpdateRoutine={store.updateRoutine}
         onDeleteRoutine={store.deleteRoutine}
-        onAddTimetableSlot={store.addTimetableSlot}
-        onUpdateTimetableSlot={store.updateTimetableSlot}
-        onUpdateTimetableSlots={store.updateTimetableSlots}
-        onDeleteTimetableSlot={store.deleteTimetableSlot}
+        onSaveTimetableGroup={store.saveTimetableGroup}
+        onDeleteTimetableSlots={store.deleteTimetableSlots}
         onToggleRoutine={store.toggleRoutine}
         onToggleTask={store.toggleTask}
         onAddEvent={store.addEvent}
         onUpdateEvent={store.updateEvent}
         onDeleteEvent={store.deleteEvent}
-        onAddReward={store.addReward}
-        onDeleteReward={store.deleteReward}
-        onResolveRewardRequest={store.resolveRewardRequest}
-        onAddManualPointLog={store.addManualPointLog}
         onUpdateChildProfile={store.updateChildProfile}
         onUpdateSettings={store.updateSettings}
         onAddStickerFolder={store.addStickerFolder}
@@ -227,7 +215,6 @@ export default function App() {
   const navItems: { id: MainTab; label: string; icon: React.ReactNode }[] = [
     { id: 'today', label: '오늘', icon: <CheckSquare className="w-4 h-4" /> },
     { id: 'schedule', label: '시간표·일정', icon: <CalendarDays className="w-4 h-4" /> },
-    { id: 'rewards', label: '포인트', icon: <Gift className="w-4 h-4" /> },
   ];
 
   return (
@@ -329,11 +316,6 @@ export default function App() {
             >
               <Lock className="w-3.5 h-3.5" />
               <span>부모 모드</span>
-              {pendingRewardCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
-                  {pendingRewardCount}
-                </span>
-              )}
             </button>
           </div>
         </div>
@@ -390,21 +372,11 @@ export default function App() {
             }
           />
         )}
-
-        {activeTab === 'rewards' && (
-          <RewardsView
-            data={data}
-            todayKey={todayKey}
-            selectedChildId={selectedChildId}
-            onSelectChild={(cid) => setSelectedChildId(cid)}
-            onRequestReward={store.requestReward}
-          />
-        )}
       </main>
 
       {/* Mobile Bottom Tab Navigation (iPhone XS) */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 safe-bottom">
-        <div className="grid grid-cols-3 px-2 py-1.5">
+        <div className="grid grid-cols-2 px-2 py-1.5">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (

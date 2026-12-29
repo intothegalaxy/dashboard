@@ -113,9 +113,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-slate-500" />
           <h2 className="text-sm font-bold text-slate-800">요일별 고정 시간표</h2>
-          <span className="text-xs text-slate-400">
-            학교 · 학원 · 반복 루틴
-          </span>
         </div>
 
         <div className="hidden md:inline-flex bg-slate-100 p-1 rounded-xl no-print">
@@ -137,18 +134,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           >
             전체 (월–일)
           </button>
-        </div>
-
-        {/* Category Legend */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {Object.entries(TIMETABLE_CATEGORY_META).map(([key, meta]) => (
-            <span
-              key={key}
-              className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${meta.badge}`}
-            >
-              {meta.label}
-            </span>
-          ))}
         </div>
       </div>
 
@@ -461,11 +446,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-bold text-slate-800 truncate">
                         {slot.title}
-                      </span>
-                      <span
-                        className={`text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${meta.badge}`}
-                      >
-                        {meta.label}
                       </span>
                     </div>
                     <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">

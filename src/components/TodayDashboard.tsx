@@ -15,7 +15,6 @@ import {
   EVENT_CATEGORY_META,
   ITEM_COLOR_THEMES,
   RoutineTemplate,
-  TASK_CATEGORY_META,
   TIMETABLE_CATEGORY_META,
 } from '../types/dashboard';
 import {
@@ -217,7 +216,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                           </span>
                         </div>
                         <div className="text-xs text-slate-500 mt-0.5">
-                          시작 {task.timeHint} · +{task.points}P
+                          시작 {task.timeHint}
                         </div>
                       </div>
                     </button>
@@ -259,15 +258,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         <span className="text-sm font-semibold text-slate-800 truncate">
                           {slot.title}
                         </span>
-                        {status === 'current' ? (
+                        {status === 'current' && (
                           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white shrink-0">
                             진행 중
-                          </span>
-                        ) : (
-                          <span
-                            className={`text-[11px] font-medium px-1.5 py-0.5 rounded shrink-0 ${meta.badge}`}
-                          >
-                            {meta.label}
                           </span>
                         )}
                       </div>
@@ -371,7 +364,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
           ) : (
             <div className="space-y-2">
               {daily.routines.map(({ template, completed }) => {
-                const cat = TASK_CATEGORY_META[template.category];
                 const customColor = template.color
                   ? ITEM_COLOR_THEMES[template.color]
                   : undefined;
@@ -408,13 +400,8 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         {template.title}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                        <span
-                          className={`text-[11px] font-medium px-1.5 py-0.5 rounded border ${cat.badge}`}
-                        >
-                          {cat.label}
-                        </span>
                         <span className="text-[11px] text-slate-500 inline-flex items-center gap-0.5">
-                          <Repeat className="w-3 h-3" /> 루틴
+                          <Repeat className="w-3 h-3" /> 반복
                         </span>
                         {template.timeHint && (
                           <span className="text-[11px] text-slate-500 inline-flex items-center gap-0.5">
@@ -423,23 +410,11 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         )}
                       </div>
                     </div>
-                    <span
-                      className={`text-xs font-bold px-2 py-1 rounded-lg shrink-0 ${
-                        completed
-                          ? 'bg-white/70 text-slate-400'
-                          : customColor
-                            ? 'bg-white/80 text-slate-700'
-                            : `${theme.bgSoft} ${theme.text}`
-                      }`}
-                    >
-                      +{template.points}P
-                    </span>
                   </button>
                 );
               })}
 
               {daily.tasks.map((task) => {
-                const cat = TASK_CATEGORY_META[task.category];
                 const customColor = task.color ? ITEM_COLOR_THEMES[task.color] : undefined;
                 return (
                   <button
@@ -476,11 +451,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         {task.title}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                        <span
-                          className={`text-[11px] font-medium px-1.5 py-0.5 rounded border ${cat.badge}`}
-                        >
-                          {cat.label}
-                        </span>
                         <span className="text-[11px] font-medium text-indigo-600 bg-white/80 px-1.5 py-0.5 rounded">
                           오늘 할 일
                         </span>
@@ -491,17 +461,6 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         )}
                       </div>
                     </div>
-                    <span
-                      className={`text-xs font-bold px-2 py-1 rounded-lg shrink-0 ${
-                        task.completed
-                          ? 'bg-white/70 text-slate-400'
-                          : customColor
-                            ? 'bg-white/80 text-slate-700'
-                            : `${theme.bgSoft} ${theme.text}`
-                      }`}
-                    >
-                      +{task.points}P
-                    </span>
                   </button>
                 );
               })}

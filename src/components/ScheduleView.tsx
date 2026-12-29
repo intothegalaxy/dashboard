@@ -326,7 +326,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                             </span>
                           </div>
                           <div className="text-xs text-slate-500 mt-0.5">
-                            시작 {task.timeHint} · +{task.points}P
+                            시작 {task.timeHint}
                           </div>
                         </div>
                       </div>
@@ -460,9 +460,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                             >
                               {template.title}
                             </span>
-                            <span className="text-xs text-slate-500 shrink-0">
-                              +{template.points}P
-                            </span>
+                            {template.timeHint && (
+                              <span className="text-xs text-slate-400 shrink-0">
+                                {template.timeHint}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -503,9 +505,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                 </span>
                               )}
                               {task.title}
-                            </span>
-                            <span className="text-xs text-indigo-600 shrink-0">
-                              +{task.points}P
                             </span>
                           </button>
                         );

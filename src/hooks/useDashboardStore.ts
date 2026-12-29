@@ -308,6 +308,66 @@ export function useDashboardStore() {
     [mutate]
   );
 
+  const deleteTimetableSlots = useCallback(
+    (slotIds: string[]) => {
+      if (slotIds.length === 0) return;
+      const idSet = new Set(slotIds);
+      mutate((prev, nowIso) => {
+        const nextDeleted = { ...prev.deletedIds };
+        for (const id of slotIds) nextDeleted[id] = nowIso;
+        return {
+          ...prev,
+          timetable: prev.timetable.filter((s) => !idSet.has(s.id)),
+          deletedIds: nextDeleted,
+        };
+      });
+    },
+    [mutate]
+  );
+
+  const saveTimetableGroup = useCallback(
+    (
+      existingSlotIds: string[],
+      entries: Omit<TimetableSlot, 'id' | 'updatedAt'>[]
+    ) => {
+      mutate((prev, nowIso) => {
+        const existingIdSet = new Set(existingSlotIds);
+        const existingSlots = prev.timetable.filter((s) => existingIdSet.has(s.id));
+        const untouched = prev.timetable.filter((s) => !existingIdSet.has(s.id));
+
+        const reusedIds = new Set<string>();
+        const nextGroupSlots: TimetableSlot[] = entries.map((entry, idx) => {
+          const match = existingSlots.find(
+            (s) => s.dayOfWeek === entry.dayOfWeek && !reusedIds.has(s.id)
+          );
+          if (match) {
+            reusedIds.add(match.id);
+            return { ...match, ...entry, updatedAt: nowIso };
+          }
+          return {
+            ...entry,
+            id: `${createId('tt')}_${idx}`,
+            updatedAt: nowIso,
+          };
+        });
+
+        const nextDeleted = { ...prev.deletedIds };
+        for (const old of existingSlots) {
+          if (!reusedIds.has(old.id)) {
+            nextDeleted[old.id] = nowIso;
+          }
+        }
+
+        return {
+          ...prev,
+          timetable: [...untouched, ...nextGroupSlots],
+          deletedIds: nextDeleted,
+        };
+      });
+    },
+    [mutate]
+  );
+
   const addEvent = useCallback(
     (input: Omit<CalendarEvent, 'id' | 'updatedAt'>) => {
       mutate((prev, nowIso) => ({
@@ -793,6 +853,8 @@ export function useDashboardStore() {
     updateTimetableSlot,
     updateTimetableSlots,
     deleteTimetableSlot,
+    deleteTimetableSlots,
+    saveTimetableGroup,
     addEvent,
     updateEvent,
     deleteEvent,
