@@ -8,7 +8,6 @@ import {
 } from '../types/dashboard';
 import {
   DAY_LABELS,
-  WEEK_ORDER_MON_FIRST,
   getDayOfWeek,
   getWeekDateKeys,
   isDateInRange,
@@ -30,12 +29,27 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   fixedOnly = false,
 }) => {
   const todayDow = getDayOfWeek(todayKey);
-  const [showWeekend, setShowWeekend] = useState(true);
+  const [includeSat, setIncludeSat] = useState(true);
+  const [includeSun, setIncludeSun] = useState(true);
   const [mobileDay, setMobileDay] = useState<number>(todayDow);
 
-  const visibleDays = showWeekend
-    ? [...WEEK_ORDER_MON_FIRST]
-    : [1, 2, 3, 4, 5];
+  const visibleDays = useMemo(() => {
+    const days = [1, 2, 3, 4, 5];
+    if (includeSat) days.push(6);
+    if (includeSun) days.push(0);
+    return days;
+  }, [includeSat, includeSun]);
+
+  const activeMobileDay = visibleDays.includes(mobileDay)
+    ? mobileDay
+    : visibleDays[0];
+
+  const gridColsClass =
+    visibleDays.length === 5
+      ? 'grid-cols-5'
+      : visibleDays.length === 6
+        ? 'grid-cols-6'
+        : 'grid-cols-7';
 
   const activeChildIds = useMemo(
     () =>
@@ -109,40 +123,51 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Controls */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-3 flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-slate-500" />
           <h2 className="text-sm font-bold text-slate-800">요일별 고정 시간표</h2>
         </div>
 
-        <div className="hidden md:inline-flex bg-slate-100 p-1 rounded-xl no-print">
-          <button
-            type="button"
-            onClick={() => setShowWeekend(false)}
-            className={`px-3 py-1 rounded-lg text-xs font-bold ${
-              !showWeekend ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
-            }`}
-          >
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">
             평일 (월–금)
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowWeekend(true)}
-            className={`px-3 py-1 rounded-lg text-xs font-bold ${
-              showWeekend ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+          </span>
+          <label
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer select-none transition-colors ${
+              includeSat
+                ? 'bg-sky-50 border-sky-200 text-sky-700'
+                : 'bg-white border-slate-200 text-slate-400'
             }`}
           >
-            전체 (월–일)
-          </button>
+            <input
+              type="checkbox"
+              checked={includeSat}
+              onChange={(e) => setIncludeSat(e.target.checked)}
+              className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+            />
+            <span>토</span>
+          </label>
+          <label
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer select-none transition-colors ${
+              includeSun
+                ? 'bg-rose-50 border-rose-200 text-rose-700'
+                : 'bg-white border-slate-200 text-slate-400'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={includeSun}
+              onChange={(e) => setIncludeSun(e.target.checked)}
+              className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+            />
+            <span>일</span>
+          </label>
         </div>
       </div>
 
       {/* Tablet / Desktop Multi-Column Grid (always shown when printing) */}
-      <div
-        className={`hidden md:grid print-timetable-grid gap-2.5 ${
-          showWeekend ? 'grid-cols-7' : 'grid-cols-5'
-        }`}
-      >
+      <div className={`hidden md:grid print-timetable-grid gap-2.5 ${gridColsClass}`}>
         {visibleDays.map((dow) => {
           const isToday = dow === todayDow;
           const entries = entriesByDay.get(dow) || [];
@@ -296,9 +321,11 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
 
       {/* Mobile (iPhone XS) Day Selector + Chronological Cards */}
       <div className="md:hidden no-print space-y-3">
-        <div className="grid grid-cols-7 gap-1 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-card">
-          {WEEK_ORDER_MON_FIRST.map((dow) => {
-            const active = mobileDay === dow;
+        <div
+          className={`grid ${gridColsClass} gap-1 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-card`}
+        >
+          {visibleDays.map((dow) => {
+            const active = activeMobileDay === dow;
             const isToday = dow === todayDow;
             return (
               <button
@@ -328,14 +355,14 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-2.5">
           <h3 className="text-sm font-bold text-slate-800">
-            {DAY_LABELS[mobileDay]}요일 시간표
+            {DAY_LABELS[activeMobileDay]}요일 시간표
           </h3>
-          {(entriesByDay.get(mobileDay) || []).length === 0 ? (
+          {(entriesByDay.get(activeMobileDay) || []).length === 0 ? (
             <p className="text-xs text-slate-400 py-8 text-center">
               등록된 시간표가 없습니다.
             </p>
           ) : (
-            (entriesByDay.get(mobileDay) || []).map((entry) => {
+            (entriesByDay.get(activeMobileDay) || []).map((entry) => {
               if (entry.kind === 'event') {
                 const { ev } = entry;
                 const meta = EVENT_CATEGORY_META[ev.category];
@@ -346,7 +373,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                   ev.scope === 'family' ? '가족' : childMap.get(ev.scope)?.name;
                 return (
                   <div
-                    key={`m_ev_${ev.id}_${mobileDay}`}
+                    key={`m_ev_${ev.id}_${activeMobileDay}`}
                     className={`flex items-center gap-3 p-3 rounded-xl border ${
                       customColor ? customColor.card : meta.chip
                     }`}
