@@ -809,8 +809,13 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
               key={child.id}
               type="button"
               onClick={() => {
-                setSelectedChild(child.id);
-                setSelectedListKeys([]);
+                if (selectedChild !== child.id) {
+                  setSelectedChild(child.id);
+                  setSelectedListKeys([]);
+                  resetScheduleForm();
+                  resetEventForm();
+                  resetTodoForm();
+                }
               }}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border shrink-0 transition-colors ${
                 active
@@ -826,8 +831,13 @@ export const ParentScheduleManager: React.FC<ParentScheduleManagerProps> = ({
         <button
           type="button"
           onClick={() => {
-            setSelectedChild('all');
-            setSelectedListKeys([]);
+            if (selectedChild !== 'all') {
+              setSelectedChild('all');
+              setSelectedListKeys([]);
+              resetScheduleForm();
+              resetEventForm();
+              resetTodoForm();
+            }
           }}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold border shrink-0 transition-colors ${
             selectedChild === 'all'
