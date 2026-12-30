@@ -90,11 +90,10 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
           .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
 
         const todayTimedTasks = daily.tasks.filter((t) => Boolean(t.timeHint?.trim()));
-        const todayTimedEvents = data.events.filter(
+        const todayEvents = data.events.filter(
           (ev) =>
             isDateInRange(todayKey, ev.date, ev.endDate) &&
-            (ev.scope === 'family' || ev.scope === child.id) &&
-            Boolean(ev.startTime?.trim())
+            (ev.scope === 'family' || ev.scope === child.id)
         );
         const todayTimeline = [
           ...todaySlots.map((slot) => ({
@@ -107,9 +106,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
             sortMin: timeToMinutes(task.timeHint || ''),
             task,
           })),
-          ...todayTimedEvents.map((ev) => ({
+          ...todayEvents.map((ev) => ({
             kind: 'event' as const,
-            sortMin: timeToMinutes(ev.startTime || ''),
+            sortMin: ev.startTime?.trim() ? timeToMinutes(ev.startTime) : -1,
             ev,
           })),
         ].sort((a, b) => a.sortMin - b.sortMin);
@@ -170,8 +169,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                           </span>
                         </div>
                         <div className="text-xs text-slate-600 mt-0.5">
-                          {ev.startTime}
-                          {ev.endTime ? ` – ${ev.endTime}` : ''}
+                          {ev.startTime
+                            ? `${ev.startTime}${ev.endTime ? ` – ${ev.endTime}` : ''}`
+                            : '종일'}
                           {ev.memo ? ` · ${ev.memo}` : ''}
                         </div>
                       </div>

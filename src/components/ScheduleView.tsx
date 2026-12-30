@@ -137,6 +137,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const getMergedTimelineForDate = (dateKey: string) => {
     const slots = getSlotsForDate(dateKey);
     const timedTasks = getTimedTasksForDate(dateKey);
+    const events = getEventsForDate(dateKey);
     return [
       ...slots.map((slot) => ({
         kind: 'slot' as const,
@@ -147,6 +148,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         kind: 'task' as const,
         sortMin: timeToMinutes(task.timeHint || ''),
         task,
+      })),
+      ...events.map((ev) => ({
+        kind: 'event' as const,
+        sortMin: ev.startTime?.trim() ? timeToMinutes(ev.startTime) : -1,
+        ev,
       })),
     ].sort((a, b) => a.sortMin - b.sortMin);
   };
@@ -333,58 +339,57 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       {/* DAILY VIEW (when a specific weekday is clicked) */}
       {activeSelectedDate && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-          <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-4">
+          <div className="md:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-3">
             <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
               <Clock className="w-4 h-4 text-slate-400" />
               시간표 & 일정
             </h3>
 
-            {/* Events */}
-            {getEventsForDate(activeSelectedDate).length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold text-slate-400">특별 일정</div>
-                {getEventsForDate(activeSelectedDate).map((ev) => {
-                  const meta = EVENT_CATEGORY_META[ev.category];
-                  const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
-                  const owner =
-                    ev.scope === 'family' ? '가족' : childMap.get(ev.scope)?.name || '';
-                  return (
-                    <div
-                      key={ev.id}
-                      className={`p-2.5 rounded-xl border text-sm ${
-                        customColor ? customColor.card : meta.chip
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold truncate">{ev.title}</span>
-                        <span className="text-[11px] font-semibold opacity-80 shrink-0">
-                          {owner}
-                        </span>
-                      </div>
-                      {(ev.startTime || ev.memo) && (
-                        <div className="text-xs opacity-80 mt-0.5">
-                          {ev.startTime &&
-                            `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''} `}
-                          {ev.memo}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Timetable + Timed Tasks */}
+            {/* Unified Chronological Timeline (Timetable + Events + Timed Tasks) */}
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-slate-400">
-                시간표 · 시간 지정 할 일
-              </div>
               {getMergedTimelineForDate(activeSelectedDate).length === 0 ? (
                 <p className="text-xs text-slate-400 py-4 text-center">
                   이 날의 시간표가 없습니다.
                 </p>
               ) : (
                 getMergedTimelineForDate(activeSelectedDate).map((entry) => {
+                  if (entry.kind === 'event') {
+                    const { ev } = entry;
+                    const meta = EVENT_CATEGORY_META[ev.category];
+                    const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
+                    const owner =
+                      ev.scope === 'family' ? '가족' : childMap.get(ev.scope)?.name || '';
+                    return (
+                      <div
+                        key={`daily_ev_${ev.id}`}
+                        className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
+                          customColor ? customColor.card : meta.chip
+                        }`}
+                      >
+                        <div
+                          className={`w-1.5 self-stretch rounded-full shrink-0 ${
+                            customColor ? customColor.bar : meta.dot
+                          }`}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold text-slate-800 truncate">
+                              {ev.title}
+                            </span>
+                            <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-white/80 text-slate-700 shrink-0">
+                              이벤트{owner ? ` · ${owner}` : ''}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-600 mt-0.5">
+                            {ev.startTime
+                              ? `${ev.startTime}${ev.endTime ? ` – ${ev.endTime}` : ''}`
+                              : '종일'}
+                            {ev.memo ? ` · ${ev.memo}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
                   if (entry.kind === 'task') {
                     const { task } = entry;
                     const customColor = task.color
@@ -625,7 +630,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             const d = parseDateKey(dk);
             const dow = d.getDay();
             const timeline = getMergedTimelineForDate(dk);
-            const events = getEventsForDate(dk);
             const doneStickers = getCompletedStickersForDate(dk);
 
             const taskSummary = activeChildIds.reduce(
@@ -696,31 +700,45 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   </div>
                 )}
 
-                {/* Special Events */}
-                {events.map((ev) => {
-                  const meta = EVENT_CATEGORY_META[ev.category];
-                  const customColor = ev.color ? ITEM_COLOR_THEMES[ev.color] : undefined;
-                  return (
-                    <div
-                      key={ev.id}
-                      className={`px-2 py-1.5 rounded-lg border text-[11px] leading-tight ${
-                        customColor ? customColor.chip : meta.chip
-                      }`}
-                    >
-                      <div className="font-semibold truncate">{ev.title}</div>
-                      {ev.startTime && (
-                        <div className="text-[10px] opacity-80 mt-0.5">
-                          {ev.startTime}
-                          {ev.endTime ? `–${ev.endTime}` : ''}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-                {/* Fixed Timetable + Timed Tasks */}
+                {/* Unified Chronological Timeline (Timetable + Events + Timed Tasks) */}
                 <div className="space-y-1.5 flex-1">
                   {timeline.map((entry) => {
+                    if (entry.kind === 'event') {
+                      const { ev } = entry;
+                      const meta = EVENT_CATEGORY_META[ev.category];
+                      const customColor = ev.color
+                        ? ITEM_COLOR_THEMES[ev.color]
+                        : undefined;
+                      const childLabel =
+                        selectedChildId === 'both'
+                          ? ev.scope === 'family'
+                            ? '가족'
+                            : childMap.get(ev.scope)?.name
+                          : null;
+                      return (
+                        <div
+                          key={`wk_ev_${ev.id}`}
+                          className={`p-1.5 rounded-lg border text-[11px] leading-snug ${
+                            customColor ? customColor.card : meta.chip
+                          }`}
+                        >
+                          <div className="font-bold truncate">{ev.title}</div>
+                          <div className="opacity-80 text-[10px] flex items-center justify-between gap-1">
+                            <span>
+                              {ev.startTime
+                                ? `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''}`
+                                : '종일'}
+                            </span>
+                            {childLabel && <span className="shrink-0">{childLabel}</span>}
+                          </div>
+                          {ev.memo && (
+                            <div className="opacity-70 text-[10px] truncate mt-0.5">
+                              {ev.memo}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
                     if (entry.kind === 'task') {
                       const { task } = entry;
                       const customColor = task.color
@@ -784,7 +802,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       </div>
                     );
                   })}
-                  {timeline.length === 0 && events.length === 0 && (
+                  {timeline.length === 0 && (
                     <div className="text-[11px] text-slate-300 py-2 text-center">일정 없음</div>
                   )}
                 </div>
